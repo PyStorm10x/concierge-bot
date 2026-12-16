@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from support_bot.rag.prompt import SYSTEM_PROMPT, build_prompt, build_user_message
-from support_bot.rag.retriever import Retriever
+from concierge_bot.rag.prompt import SYSTEM_PROMPT, build_prompt, build_user_message
+from concierge_bot.rag.retriever import Retriever
 
 
 class TestPrompt:

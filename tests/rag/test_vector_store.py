@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from support_bot.app.exceptions import VectorStoreConnectionError
-from support_bot.rag.vector_store import VectorStore
+from concierge_bot.app.exceptions import VectorStoreConnectionError
+from concierge_bot.rag.vector_store import VectorStore
 
 
 class FakeEmbedding:

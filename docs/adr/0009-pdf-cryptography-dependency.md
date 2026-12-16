@@ -45,7 +45,7 @@
 ## Действия для существующих установок
 
 ```bash
-cd support_bot
+cd concierge_bot
 venv\Scripts\python.exe -m pip install -e ".[dev]"   # Windows
 # python -m pip install -e ".[dev]"                  # Linux/macOS
 # Docker: docker compose up --build

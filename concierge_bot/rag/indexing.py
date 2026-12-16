@@ -11,9 +11,9 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from support_bot.rag.chunking import chunk_document
-from support_bot.rag.loaders import get_loader
-from support_bot.rag.store_protocol import VectorStoreProtocol
+from concierge_bot.rag.chunking import chunk_document
+from concierge_bot.rag.loaders import get_loader
+from concierge_bot.rag.store_protocol import VectorStoreProtocol
 
 logger = logging.getLogger(__name__)
 

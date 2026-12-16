@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from support_bot.rag.local_store import LocalVectorStore, _cosine_distance
+from concierge_bot.rag.local_store import LocalVectorStore, _cosine_distance
 
 
 class FakeEmbedding:

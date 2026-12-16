@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from support_bot.rag.chunking import chunk_document
-from support_bot.rag.loaders import Document
+from concierge_bot.rag.chunking import chunk_document
+from concierge_bot.rag.loaders import Document
 
 
 class TestChunking:

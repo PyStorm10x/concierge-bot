@@ -9,8 +9,8 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
-from support_bot.bot.context import BotContext
-from support_bot.bot.formatter import FormattedAnswer, format_answer
+from concierge_bot.bot.context import BotContext
+from concierge_bot.bot.formatter import FormattedAnswer, format_answer
 
 logger = logging.getLogger(__name__)
 

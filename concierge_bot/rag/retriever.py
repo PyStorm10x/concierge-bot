@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from support_bot.rag.store_protocol import VectorStoreProtocol
+from concierge_bot.rag.store_protocol import VectorStoreProtocol
 
 logger = logging.getLogger(__name__)
 

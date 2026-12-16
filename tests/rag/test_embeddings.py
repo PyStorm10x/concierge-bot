@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from support_bot.rag.embeddings import (
+from concierge_bot.rag.embeddings import (
     EmbeddingProviderError,
     LocalEmbeddingProvider,
     create_embedding_provider,

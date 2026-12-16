@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from support_bot.storage.repository import Database
+from concierge_bot.storage.repository import Database
 
 
 @pytest_asyncio.fixture

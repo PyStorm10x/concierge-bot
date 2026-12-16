@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from support_bot.rag.loaders import Document
+from concierge_bot.rag.loaders import Document
 
 logger = logging.getLogger(__name__)
 

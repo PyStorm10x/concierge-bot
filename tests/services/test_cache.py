@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from support_bot.services.cache import AnswerCache, RateLimiter
+from concierge_bot.services.cache import AnswerCache, RateLimiter
 
 
 class FakeRedis:

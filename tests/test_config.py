@@ -1,4 +1,4 @@
-"""Тесты конфигурации support_bot.
+"""Тесты конфигурации concierge_bot.
 
 Тесты герметичны: они не зависят от локального файла ``.env``
 (передаётся ``_env_file=None``), иначе значения разработчика ломали бы
@@ -13,7 +13,7 @@ import pytest
 from pydantic import ValidationError
 from pydantic_settings import SettingsConfigDict
 
-from support_bot.app.config import Settings
+from concierge_bot.app.config import Settings
 
 
 class TestSettings:

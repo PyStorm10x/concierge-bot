@@ -1,4 +1,4 @@
-# Архитектура `support_bot`
+# Архитектура `concierge_bot`
 
 > **Аудитория:** разработчики, аналитики, тимлиды.
 > **Цель:** за 15–20 минут понять, из чего состоит система и как проходит запрос.
@@ -21,7 +21,7 @@
 
 ## 1. Что делает система
 
-`support_bot` — Telegram-бот поддержки, который отвечает на вопросы клиентов
+`concierge_bot` — Telegram-бот поддержки, который отвечает на вопросы клиентов
 **на основе загруженной базы знаний** (RAG). Ключевые свойства:
 
 - **Опора на базу знаний.** Ответ строится по найденным фрагментам документов,
@@ -35,7 +35,7 @@
 - **Устойчивость.** Недоступность LLM, Redis или БД не «роняет» бота
   (см. [Надёжность](#9-надёжность-и-деградация)).
 
-Точка входа — `support_bot/main.py`: одна команда запускает бота, индексацию или
+Точка входа — `concierge_bot/main.py`: одна команда запускает бота, индексацию или
 очистку данных.
 
 ---
@@ -46,7 +46,7 @@
 
 ```mermaid
 flowchart LR
-    Client[Клиент в Telegram] -->|вопрос| Bot[support_bot]
+    Client[Клиент в Telegram] -->|вопрос| Bot[concierge_bot]
     Admin[Оператор/админ] -->|команды, файлы| Bot
     Bot -->|ответ, уведомление| Client
     Bot -->|ответ, уведомление| Admin
@@ -166,18 +166,18 @@ app/        (инфраструктура: конфиг, исключения, �
 
 | Слой | Ответственность | Каталог |
 | --- | --- | --- |
-| **app** | Конфигурация (`Settings`), доменные исключения, логирование | `support_bot/app/` |
-| **storage** | Модели БД и async-репозиторий | `support_bot/storage/` |
-| **rag** | Загрузка → чанкинг → эмбеддинги → хранилище → поиск | `support_bot/rag/` |
-| **llm** | Клиенты генерации (OpenAI/Ollama) + circuit breaker | `support_bot/llm/` |
-| **services** | Пайплайн ответа, кэш/лимиты, метрики | `support_bot/services/` |
-| **bot** | Обработчики aiogram, форматирование, DI-контейнер | `support_bot/bot/` |
+| **app** | Конфигурация (`Settings`), доменные исключения, логирование | `concierge_bot/app/` |
+| **storage** | Модели БД и async-репозиторий | `concierge_bot/storage/` |
+| **rag** | Загрузка → чанкинг → эмбеддинги → хранилище → поиск | `concierge_bot/rag/` |
+| **llm** | Клиенты генерации (OpenAI/Ollama) + circuit breaker | `concierge_bot/llm/` |
+| **services** | Пайплайн ответа, кэш/лимиты, метрики | `concierge_bot/services/` |
+| **bot** | Обработчики aiogram, форматирование, DI-контейнер | `concierge_bot/bot/` |
 
 ### Внедрение зависимостей
 
 Все зависимости собираются **в одном месте** — `build_context()` в
-`support_bot/main.py` — и складываются в dataclass `BotContext`
-(`support_bot/bot/context.py`). Обработчики получают его как аргумент `ctx`.
+`concierge_bot/main.py` — и складываются в dataclass `BotContext`
+(`concierge_bot/bot/context.py`). Обработчики получают его как аргумент `ctx`.
 Это упрощает тестирование: в тестах `ctx` подменяется моком.
 
 ```
@@ -252,7 +252,7 @@ sequenceDiagram
     end
 ```
 
-Режимы ответа задаются константами в `support_bot/services/conversation.py`:
+Режимы ответа задаются константами в `concierge_bot/services/conversation.py`:
 
 | `answer_source` | Когда | Кэшируется |
 | --- | --- | --- |
@@ -335,8 +335,8 @@ erDiagram
 - `query_log` — каждая обработанная реплика (для анализа доли fallback).
 - `document_meta` — какие источники проиндексированы и сколько в них чанков.
 
-Модели — `support_bot/storage/models.py`, репозиторий —
-`support_bot/storage/repository.py`, миграции — `alembic/versions/`.
+Модели — `concierge_bot/storage/models.py`, репозиторий —
+`concierge_bot/storage/repository.py`, миграции — `alembic/versions/`.
 
 ---
 
@@ -346,9 +346,9 @@ erDiagram
 
 1. **Порог similarity** (`RAG_SIMILARITY_THRESHOLD`, по умолчанию 0.7).
    Если лучший найденный чанк менее похож — считается, что ответа в базе нет.
-   Реализация — `support_bot/rag/retriever.py`.
+   Реализация — `concierge_bot/rag/retriever.py`.
 2. **Строгий system prompt.** Модели передаётся инструкция отвечать ТОЛЬКО по
-   контексту; иначе сказать «не нашёл». Текст — `support_bot/rag/prompt.py`.
+   контексту; иначе сказать «не нашёл». Текст — `concierge_bot/rag/prompt.py`.
 3. **Ограничение контекста.** В LLM попадают только чанки, прошедшие порог,
    а не вся база знаний.
 4. **Разделение режимов.** Свободный ответ ИИ помечается строкой «в базе знаний
@@ -373,7 +373,7 @@ erDiagram
 
 ### Circuit breaker (LLM)
 
-Конечный автомат в `support_bot/llm/base.py`:
+Конечный автомат в `concierge_bot/llm/base.py`:
 
 ```
 closed  ──(N ошибок подряд)──►  open
@@ -391,7 +391,7 @@ closed  ──(N ошибок подряд)──►  open
 
 ## 10. Конфигурация
 
-Все настройки — в `support_bot/app/config.py` (класс `Settings`, библиотека
+Все настройки — в `concierge_bot/app/config.py` (класс `Settings`, библиотека
 `pydantic-settings`). Значения читаются из `.env`. Секреты хранятся в
 `SecretStr` — не попадают в логи и `repr`.
 
@@ -424,7 +424,7 @@ closed  ──(N ошибок подряд)──►  open
 ## 12. Карта кода
 
 ```
-support_bot/support_bot/
+concierge_bot/concierge_bot/
 ├── main.py                 # CLI: run / index / reset, сборка контекста
 ├── app/
 │   ├── config.py           # Settings (pydantic-settings), fail-fast

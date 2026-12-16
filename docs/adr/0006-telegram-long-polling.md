@@ -10,7 +10,7 @@
 ## Решение
 
 Использовать **long polling** (aiogram 3, `dp.start_polling`). Корректное
-завершение по `SIGINT`/`SIGTERM` реализовано в `support_bot/bot/main.py`.
+завершение по `SIGINT`/`SIGTERM` реализовано в `concierge_bot/bot/main.py`.
 
 ## Последствия
 

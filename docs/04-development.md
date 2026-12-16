@@ -34,7 +34,7 @@
 
 ## 2. Локальная настройка
 
-Все команды — из каталога `support_bot/`.
+Все команды — из каталога `concierge_bot/`.
 
 ```bash
 # 1. Виртуальное окружение
@@ -50,7 +50,7 @@ cp .env.example .env              # Windows: copy .env.example .env
 # отредактируйте .env: минимум TELEGRAM_TOKEN и TELEGRAM_ADMIN_ID
 
 # 4. Запуск
-python -m support_bot.main run
+python -m concierge_bot.main run
 ```
 
 Для локальной разработки без внешних сервисов подойдут значения по умолчанию:
@@ -79,8 +79,8 @@ python -m pip install -e ".[dev,chroma]"
 ## 3. Структура каталогов
 
 ```
-support_bot/                 # корень проекта (здесь pyproject.toml)
-├── support_bot/             # Python-пакет (код)
+concierge_bot/                 # корень проекта (здесь pyproject.toml)
+├── concierge_bot/             # Python-пакет (код)
 │   ├── app/                 # конфиг, исключения, логи
 │   ├── bot/                 # Telegram (aiogram)
 │   ├── llm/                 # клиенты LLM + circuit breaker
@@ -111,16 +111,16 @@ support_bot/                 # корень проекта (здесь pyproject
 ### Запуск
 
 ```bash
-python -m support_bot.main run            # бот (long polling)
-python -m support_bot.main index ./docs/faq.md
-python -m support_bot.main reset --yes
+python -m concierge_bot.main run            # бот (long polling)
+python -m concierge_bot.main index ./docs/faq.md
+python -m concierge_bot.main reset --yes
 ```
 
 Точка входа: `main.py::main()` → `_amain()` → сборка контекста → `run_bot()`.
 
 ### Как идёт сборка зависимостей
 
-Ключевая функция — `build_context()` в `support_bot/main.py`. Она создаёт все
+Ключевая функция — `build_context()` в `concierge_bot/main.py`. Она создаёт все
 сервисы и складывает их в `BotContext`. Если вы добавляете новый сервис —
 регистрируйте его здесь.
 
@@ -143,8 +143,8 @@ LOG_LEVEL=DEBUG
 
 ```python
 import asyncio
-from support_bot.rag.chunking import chunk_document
-from support_bot.rag.loaders import Document
+from concierge_bot.rag.chunking import chunk_document
+from concierge_bot.rag.loaders import Document
 
 doc = Document(content="Абзац. "*200, source="t.txt", doc_type="text")
 chunks = chunk_document(doc, chunk_size=100, chunk_overlap=10)
@@ -164,7 +164,7 @@ print(len(chunks), chunks[0].text[:50])
 python -m pytest                                   # всё
 python -m pytest tests/rag/test_chunking.py -q     # один файл
 python -m pytest -k "formatter" -q                 # по имени
-python -m pytest --cov=support_bot --cov-report=term-missing
+python -m pytest --cov=concierge_bot --cov-report=term-missing
 ```
 
 ### Структура
@@ -185,7 +185,7 @@ tests/
 
 ```python
 import pytest
-from support_bot.bot.formatter import format_answer_text
+from concierge_bot.bot.formatter import format_answer_text
 
 def test_bold():
     assert "<b>важно</b>" in format_answer_text("**важно**")
@@ -233,7 +233,7 @@ pre-commit run --all-files
 
 - `ruff`: `line-length = 88`, набор правил `E,F,W,I,UP,B,C4,DTZ,RUF,SIM,S`,
   тесты ослаблены (`per-file-ignores`).
-- `mypy`: `strict = true`, `files = ["support_bot"]`. Для библиотек без
+- `mypy`: `strict = true`, `files = ["concierge_bot"]`. Для библиотек без
   стабов (`chromadb`, `aiogram`, `fastembed`, `pypdf`, `bs4`) включён
   `ignore_missing_imports`.
 
@@ -308,7 +308,7 @@ async def compute(text: str) -> Result:
 
 ### 9.1. Новый провайдер LLM
 
-1. Создайте класс в `support_bot/llm/`, реализующий `LlmClient`
+1. Создайте класс в `concierge_bot/llm/`, реализующий `LlmClient`
    (`generate`, `is_available`, `aclose`). Пример — `ollama_client.py`.
 2. Оберните сетевые вызовы в `CircuitBreaker` (см. существующие клиенты).
 3. Добавьте ветку в `create_llm_client()` (`llm/factory.py`).
@@ -388,7 +388,7 @@ python -m ruff check . && python -m mypy && python -m pytest -q
 **Проверить конкретный формат документа:**
 
 ```bash
-python -m support_bot.main index ./docs/faq.md
+python -m concierge_bot.main index ./docs/faq.md
 ```
 
 **Сменить набор правил ruff** — правьте `[tool.ruff.lint].select` в

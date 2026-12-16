@@ -3,7 +3,7 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "support-bot"
+name = "concierge-bot"
 version = "1.0.0"
 description = "AI-ассистент поддержки клиентов на базе RAG (Telegram + ChromaDB)"
 readme = "README.md"
@@ -41,18 +41,18 @@ dev = [
 chroma = ["chromadb>=0.5,<1"]
 
 [project.scripts]
-support-bot = "support_bot.main:main"
+concierge-bot = "concierge_bot.main:main"
 
-# Пакет support_bot лежит в подкаталоге support_bot/.
+# Пакет concierge_bot лежит в подкаталоге concierge_bot/.
 [tool.setuptools]
 packages = [
-    "support_bot",
-    "support_bot.app",
-    "support_bot.bot",
-    "support_bot.llm",
-    "support_bot.rag",
-    "support_bot.services",
-    "support_bot.storage",
+    "concierge_bot",
+    "concierge_bot.app",
+    "concierge_bot.bot",
+    "concierge_bot.llm",
+    "concierge_bot.rag",
+    "concierge_bot.services",
+    "concierge_bot.storage",
 ]
 
 # ── Ruff ──────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "DTZ", "RUF", "SIM", "S"]
 ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["support_bot"]
+known-first-party = ["concierge_bot"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -80,7 +80,7 @@ known-third-party = ["alembic"]
 python_version = "3.12"
 strict = true
 warn_unreachable = true
-files = ["support_bot"]
+files = ["concierge_bot"]
 
 [[tool.mypy.overrides]]
 module = [

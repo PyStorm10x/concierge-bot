@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from support_bot.bot import admin, handlers
-from support_bot.bot.filters import IsAdmin
-from support_bot.services.conversation import AnswerResult
+from concierge_bot.bot import admin, handlers
+from concierge_bot.bot.filters import IsAdmin
+from concierge_bot.services.conversation import AnswerResult
 
 
 def _make_ctx(rate_allowed: bool = True, result: AnswerResult | None = None):

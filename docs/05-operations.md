@@ -45,7 +45,7 @@
 ### Запуск
 
 ```bash
-cd support_bot
+cd concierge_bot
 cp .env.example .env        # заполните TELEGRAM_* и ключи LLM/эмбеддингов
 docker compose up --build
 ```
@@ -53,7 +53,7 @@ docker compose up --build
 `docker-compose.yml` для сервиса `bot` переопределяет окружение:
 
 ```yaml
-DATABASE_URL: postgresql+asyncpg://support:support@postgres:5432/support_bot
+DATABASE_URL: postgresql+asyncpg://support:support@postgres:5432/concierge_bot
 REDIS_URL: redis://redis:6379/0
 VECTOR_BACKEND: chroma
 CHROMA_HOST: chroma
@@ -72,7 +72,7 @@ LOG_JSON: "true"
   только venv.
 - Устанавливаются зависимости из `requirements-chroma.txt` (включает ChromaDB).
 - Запуск от непривилегированного пользователя `bot` (uid 10001).
-- `HEALTHCHECK` — импорт модуля `support_bot.main`.
+- `HEALTHCHECK` — импорт модуля `concierge_bot.main`.
 
 > **Важно.** При добавлении новой зависимости в `requirements.txt` образ нужно
 > **пересобрать** (`docker compose up --build`), иначе пакет не попадёт в venv.
@@ -82,12 +82,12 @@ LOG_JSON: "true"
 ## 3. Ручной запуск
 
 ```bash
-cd support_bot
+cd concierge_bot
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 python -m pip install -e ".[dev]" # или ".[dev,chroma]"
 cp .env.example .env              # заполните значения
-python -m support_bot.main run
+python -m concierge_bot.main run
 ```
 
 Для «локального» режима достаточно SQLite и локального векторного бэкенда — без
@@ -97,12 +97,12 @@ Redis и Postgres.
 
 ```ini
 [Unit]
-Description=support_bot
+Description=concierge_bot
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/support_bot/support_bot
-ExecStart=/opt/support_bot/support_bot/venv/bin/python -m support_bot.main run
+WorkingDirectory=/opt/concierge_bot/concierge_bot
+ExecStart=/opt/concierge_bot/concierge_bot/venv/bin/python -m concierge_bot.main run
 Restart=on-failure
 RestartSec=5
 User=bot
@@ -121,7 +121,7 @@ WantedBy=multi-user.target
 
 ```env
 # Внешние сервисы
-DATABASE_URL=postgresql+asyncpg://support:***@postgres:5432/support_bot
+DATABASE_URL=postgresql+asyncpg://support:***@postgres:5432/concierge_bot
 REDIS_URL=redis://redis:6379/0
 VECTOR_BACKEND=chroma
 CHROMA_HOST=chroma
@@ -153,7 +153,7 @@ GIGACHAT_API_KEY=...
 явно:
 
 ```bash
-cd support_bot
+cd concierge_bot
 alembic upgrade head
 ```
 
@@ -181,7 +181,7 @@ alembic upgrade head
 
 ```json
 {"ts": "2026-12-11T10:55:17.485798+00:00", "level": "INFO",
- "logger": "support_bot.bot.main", "message": "Бот запущен (long polling)"}
+ "logger": "concierge_bot.bot.main", "message": "Бот запущен (long polling)"}
 ```
 
 Ключевые события для мониторинга:
@@ -215,7 +215,7 @@ alembic upgrade head
 ### Индексация
 
 ```bash
-python -m support_bot.main index ./docs/faq.md https://example.com/help
+python -m concierge_bot.main index ./docs/faq.md https://example.com/help
 ```
 
 или из Telegram: `/index`, отправка файла, `/reindex`.
@@ -233,8 +233,8 @@ python -m support_bot.main index ./docs/faq.md https://example.com/help
 ### Очистка
 
 ```bash
-python -m support_bot.main reset --yes                 # всё
-python -m support_bot.main reset --yes --keep-cache    # оставить кэш
+python -m concierge_bot.main reset --yes                 # всё
+python -m concierge_bot.main reset --yes --keep-cache    # оставить кэш
 ```
 
 Из Telegram: `/clearcache` (только кэш), `/reset` (всё).

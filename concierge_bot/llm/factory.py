@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import logging
 
-from support_bot.app.config import Settings
-from support_bot.app.exceptions import LlmConnectionError
-from support_bot.llm.base import LlmClient
-from support_bot.llm.ollama_client import OllamaClient
-from support_bot.llm.openai_client import OpenAiClient
+from concierge_bot.app.config import Settings
+from concierge_bot.app.exceptions import LlmConnectionError
+from concierge_bot.llm.base import LlmClient
+from concierge_bot.llm.ollama_client import OllamaClient
+from concierge_bot.llm.openai_client import OpenAiClient
 
 logger = logging.getLogger(__name__)
 

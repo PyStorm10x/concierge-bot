@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from support_bot.rag.prompt import (
+from concierge_bot.rag.prompt import (
     FALLBACK_MESSAGE,
     NO_INFO_PREFIX,
     PARTIAL_MATCH_PREFIX,
 )
-from support_bot.rag.retriever import RetrievalResult, RetrievedChunk
-from support_bot.services.conversation import ConversationService
+from concierge_bot.rag.retriever import RetrievalResult, RetrievedChunk
+from concierge_bot.services.conversation import ConversationService
 
 
 def _chunk(text: str = "Ответ", source: str = "doc.txt") -> RetrievedChunk:

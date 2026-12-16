@@ -98,7 +98,7 @@ class Settings(BaseSettings):
 
     # ── Database ──────────────────────────────────────────────────
     database_url: str = Field(
-        default="sqlite+aiosqlite:///./data/support_bot.db",
+        default="sqlite+aiosqlite:///./data/concierge_bot.db",
         description="URL базы данных (PostgreSQL для продакшена)",
     )
 

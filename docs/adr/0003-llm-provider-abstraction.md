@@ -9,7 +9,7 @@
 
 ## Решение
 
-Ввести интерфейс `LlmClient` (Protocol, `support_bot/llm/base.py`) с методами
+Ввести интерфейс `LlmClient` (Protocol, `concierge_bot/llm/base.py`) с методами
 `generate`, `is_available`, `aclose`. Реализации:
 - `OpenAiClient` — OpenAI Chat Completions и совместимые прокси;
 - `OllamaClient` — локальный REST API Ollama.

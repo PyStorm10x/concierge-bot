@@ -1,8 +1,8 @@
-"""Конфигурация pytest для support_bot.
+"""Конфигурация pytest для concierge_bot.
 
-Импорт пакета ``support_bot`` обеспечивается опцией ``pythonpath = .``
+Импорт пакета ``concierge_bot`` обеспечивается опцией ``pythonpath = .``
 в корневом pytest.ini, поэтому sys.path здесь не модифицируется
-(иначе корневой пакет ``app`` будет затенён ``support_bot/app``).
+(иначе корневой пакет ``app`` будет затенён ``concierge_bot/app``).
 """
 
 from __future__ import annotations

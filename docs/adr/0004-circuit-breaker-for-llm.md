@@ -9,7 +9,7 @@
 
 ## Решение
 
-Реализовать `CircuitBreaker` (`support_bot/llm/base.py`) и оборачивать в него
+Реализовать `CircuitBreaker` (`concierge_bot/llm/base.py`) и оборачивать в него
 каждый вызов LLM. Конечный автомат:
 
 ```

@@ -104,12 +104,12 @@
 
 ## 6. Как добавить или обновить знания (для администратора)
 
-### Через командную строку (из каталога `support_bot`)
+### Через командную строку (из каталога `concierge_bot`)
 
 ```bash
 # один или несколько источников сразу
-python -m support_bot.main index ./docs/faq.md
-python -m support_bot.main index ./docs/price.pdf https://example.com/help
+python -m concierge_bot.main index ./docs/faq.md
+python -m concierge_bot.main index ./docs/price.pdf https://example.com/help
 ```
 
 ### Через Telegram (только администратор)
@@ -133,8 +133,8 @@ python -m support_bot.main index ./docs/price.pdf https://example.com/help
 ### Полная очистка
 
 ```bash
-python -m support_bot.main reset --yes          # очистить всё
-python -m support_bot.main reset --yes --keep-cache
+python -m concierge_bot.main reset --yes          # очистить всё
+python -m concierge_bot.main reset --yes --keep-cache
 ```
 
 Подробнее — в разделе README «Как очистить базу данных».

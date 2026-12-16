@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from support_bot.rag.indexing import IndexingService
+from concierge_bot.rag.indexing import IndexingService
 
 
 def _make_store(removed: int = 0) -> MagicMock:

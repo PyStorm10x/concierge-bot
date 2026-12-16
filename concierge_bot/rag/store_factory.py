@@ -10,10 +10,10 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from support_bot.app.config import Settings
-from support_bot.rag.embeddings import EmbeddingProvider
-from support_bot.rag.local_store import LocalVectorStore
-from support_bot.rag.store_protocol import VectorStoreProtocol
+from concierge_bot.app.config import Settings
+from concierge_bot.rag.embeddings import EmbeddingProvider
+from concierge_bot.rag.local_store import LocalVectorStore
+from concierge_bot.rag.store_protocol import VectorStoreProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ def create_vector_store(
 ) -> VectorStoreProtocol:
     """Создаёт векторное хранилище согласно конфигурации."""
     if settings.vector_backend == "chroma":
-        from support_bot.rag.vector_store import VectorStore
+        from concierge_bot.rag.vector_store import VectorStore
 
         logger.info(
             "Векторное хранилище: ChromaDB (%s)",

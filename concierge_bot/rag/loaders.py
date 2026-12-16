@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from support_bot.app.exceptions import DocumentLoadError, DocumentParseError
+from concierge_bot.app.exceptions import DocumentLoadError, DocumentParseError
 
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-# AI-ассистент поддержки (support_bot)
+# AI-ассистент поддержки (concierge_bot)
 
 Telegram-бот поддержки клиентов на базе **RAG** (Retrieval-Augmented Generation):
 отвечает на вопросы по загруженной базе знаний (текст, PDF, URL), не выдумывает
@@ -33,8 +33,8 @@ Telegram-бот поддержки клиентов на базе **RAG** (Retri
 ## Архитектура
 
 ```text
-support_bot/                 # корень проекта
-├── support_bot/             # Python-пакет
+concierge_bot/                 # корень проекта
+├── concierge_bot/             # Python-пакет
 │   ├── main.py              # точка входа: CLI run/index
 │   ├── app/
 │   │   ├── config.py        # pydantic-settings, fail-fast валидация env
@@ -99,7 +99,7 @@ flowchart LR
 
 ## Быстрый старт (Docker)
 
-Из корня проекта (`support_bot/`):
+Из корня проекта (`concierge_bot/`):
 
 ```bash
 cp .env.example .env
@@ -112,7 +112,7 @@ docker compose up --build
 
 ## Локальный запуск без Docker
 
-Требуется Python 3.11+. Все команды выполняются из корня проекта (`support_bot/`).
+Требуется Python 3.11+. Все команды выполняются из корня проекта (`concierge_bot/`).
 
 ```bash
 python -m venv .venv
@@ -120,7 +120,7 @@ source .venv/Scripts/activate          # Windows
 # source .venv/bin/activate            # Linux/macOS
 python -m pip install -e ".[dev]"
 cp .env.example .env
-python -m support_bot.main run
+python -m concierge_bot.main run
 ```
 
 Для разработки без внешних сервисов подойдут значения по умолчанию:
@@ -142,7 +142,7 @@ python -m pip install -e ".[dev,chroma]"
 Индексация источников из CLI:
 
 ```bash
-python -m support_bot.main index ./docs/faq.txt https://example.com/help
+python -m concierge_bot.main index ./docs/faq.txt https://example.com/help
 ```
 
 Из Telegram (только администратор):
@@ -163,13 +163,13 @@ python -m support_bot.main index ./docs/faq.txt https://example.com/help
 
 ```bash
 # с интерактивным подтверждением
-python -m support_bot.main reset
+python -m concierge_bot.main reset
 
 # без подтверждения
-python -m support_bot.main reset --yes
+python -m concierge_bot.main reset --yes
 
 # оставить кэш ответов
-python -m support_bot.main reset --yes --keep-cache
+python -m concierge_bot.main reset --yes --keep-cache
 ```
 
 Из Telegram (только администратор):
@@ -183,7 +183,7 @@ python -m support_bot.main reset --yes --keep-cache
 | --- | --- | --- |
 | Векторная БД (local) | `data/local_vectors.json` | да |
 | Векторная БД (ChromaDB) | `data/chroma/` | да |
-| История запросов и документы (SQLite) | `data/support_bot.db` | да |
+| История запросов и документы (SQLite) | `data/concierge_bot.db` | да |
 | Кэш ответов (Redis) | `REDIS_URL` | да (`--keep-cache` — нет) |
 | Загруженные файлы | `data/uploads/` | нет (удалите вручную) |
 
@@ -194,11 +194,11 @@ python -m support_bot.main reset --yes --keep-cache
 # остановите бота (Ctrl+C), затем:
 rm -rf data/           # Linux/macOS
 # rmdir /s /q data     # Windows cmd
-python -m support_bot.main run
+python -m concierge_bot.main run
 ```
 
 Чтобы очистить только историю запросов, не трогая базу знаний, удалите файл
-SQLite `data/support_bot.db`.
+SQLite `data/concierge_bot.db`.
 
 ## Как переключить LLM на локальную модель
 
@@ -254,10 +254,10 @@ LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v
 
 ## Тесты и качество
 
-Все команды — из корня проекта (`support_bot/`):
+Все команды — из корня проекта (`concierge_bot/`):
 
 ```bash
-python -m pytest --cov=support_bot --cov-report=term-missing
+python -m pytest --cov=concierge_bot --cov-report=term-missing
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy
@@ -297,7 +297,7 @@ alembic revision --autogenerate -m "msg"
 | `RAG_SIMILARITY_THRESHOLD` | `0.7` | Порог отсечения |
 | `RAG_CHUNK_SIZE` | `500` | Размер чанка (символы) |
 | `RAG_CHUNK_OVERLAP` | `50` | Перекрытие чанков |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/support_bot.db` | БД истории |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/concierge_bot.db` | БД истории |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis |
 | `ANSWER_CACHE_TTL` | `3600` | TTL кэша ответов, сек |
 | `RATE_LIMIT_REQUESTS` | `10` | Лимит запросов на окно |

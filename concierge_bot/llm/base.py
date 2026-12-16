@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from support_bot.app.exceptions import CircuitOpenError
+from concierge_bot.app.exceptions import CircuitOpenError
 
 logger = logging.getLogger(__name__)
 

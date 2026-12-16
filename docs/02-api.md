@@ -1,4 +1,4 @@
-# API и интерфейсы `support_bot`
+# API и интерфейсы `concierge_bot`
 
 > **Аудитория:** интеграторы, фронтендеры, тестировщики, разработчики.
 > **Цель:** зафиксировать все контракты — команды, форматы данных, публичные
@@ -16,10 +16,10 @@
 
 ## 1. CLI-интерфейс
 
-Точка входа — `support_bot/main.py`, функция `main()`. Запуск:
+Точка входа — `concierge_bot/main.py`, функция `main()`. Запуск:
 
 ```bash
-python -m support_bot.main <команда> [аргументы]
+python -m concierge_bot.main <команда> [аргументы]
 ```
 
 Если команда не указана — выполняется `run`.
@@ -27,7 +27,7 @@ python -m support_bot.main <команда> [аргументы]
 ### `run` — запуск бота (long polling)
 
 ```bash
-python -m support_bot.main run
+python -m concierge_bot.main run
 ```
 
 - Собирает зависимости (`build_context`), инициализирует схему БД (`create_all`),
@@ -38,7 +38,7 @@ python -m support_bot.main run
 ### `index` — индексация источников
 
 ```bash
-python -m support_bot.main index <source> [<source> ...]
+python -m concierge_bot.main index <source> [<source> ...]
 ```
 
 | Аргумент | Описание |
@@ -48,8 +48,8 @@ python -m support_bot.main index <source> [<source> ...]
 Примеры:
 
 ```bash
-python -m support_bot.main index ./docs/faq.md
-python -m support_bot.main index ./docs/price.pdf https://example.com/help
+python -m concierge_bot.main index ./docs/faq.md
+python -m concierge_bot.main index ./docs/price.pdf https://example.com/help
 ```
 
 Поведение:
@@ -62,7 +62,7 @@ python -m support_bot.main index ./docs/price.pdf https://example.com/help
 ### `reset` — очистка данных
 
 ```bash
-python -m support_bot.main reset [-y|--yes] [--keep-cache]
+python -m concierge_bot.main reset [-y|--yes] [--keep-cache]
 ```
 
 | Флаг | Описание |
@@ -133,7 +133,7 @@ python -m support_bot.main reset [-y|--yes] [--keep-cache]
 ## 3. Переменные окружения
 
 Задаются в `.env` (см. `../.env.example`). Читаются классом `Settings`
-(`support_bot/app/config.py`). Секреты — в `SecretStr`.
+(`concierge_bot/app/config.py`). Секреты — в `SecretStr`.
 
 ### Обязательные
 
@@ -174,7 +174,7 @@ python -m support_bot.main reset [-y|--yes] [--keep-cache]
 | `RAG_MIN_SCORE_FOR_LLM` | `0.45` | нижний порог для передачи контекста |
 | `RAG_CHUNK_SIZE` | `500` | размер чанка (символы, ≥100) |
 | `RAG_CHUNK_OVERLAP` | `50` | перекрытие чанков (≥0) |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/support_bot.db` | строка подключения БД |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/concierge_bot.db` | строка подключения БД |
 | `REDIS_URL` | `redis://localhost:6379/0` | строка подключения Redis |
 | `ANSWER_CACHE_TTL` | `3600` | TTL кэша ответов, сек (60..86400) |
 | `UPLOAD_DIR` | `./data/uploads` | каталог загруженных файлов |
@@ -290,7 +290,7 @@ class FormattedAnswer:
 
 Ниже — ключевые контракты. Полные сигнатуры — в исходниках (ссылки указаны).
 
-### `app.config` (`support_bot/app/config.py`)
+### `app.config` (`concierge_bot/app/config.py`)
 
 - `Settings` — pydantic-settings-модель всех настроек.
 - `get_settings() -> Settings` — кэшированный (через `lru_cache`) экземпляр.
@@ -298,17 +298,17 @@ class FormattedAnswer:
   `_validate_provider_keys` (fail-fast).
 
 ```python
-from support_bot.app.config import get_settings
+from concierge_bot.app.config import get_settings
 settings = get_settings()
 settings.rag_top_k           # int
 settings.telegram_token.get_secret_value()  # str
 ```
 
-### `app.exceptions` (`support_bot/app/exceptions.py`)
+### `app.exceptions` (`concierge_bot/app/exceptions.py`)
 
 Дерево исключений — см. [раздел 6](#6-исключения).
 
-### `bot.context` (`support_bot/bot/context.py`)
+### `bot.context` (`concierge_bot/bot/context.py`)
 
 ```python
 @dataclass(slots=True)
@@ -325,7 +325,7 @@ class BotContext:
 
 Передаётся в обработчики как аргумент `ctx` (workflow data в aiogram).
 
-### `services.conversation` (`support_bot/services/conversation.py`)
+### `services.conversation` (`concierge_bot/services/conversation.py`)
 
 ```python
 class ConversationService:
@@ -347,7 +347,7 @@ class ConversationService:
 Константы режимов: `SOURCE_KB`, `SOURCE_KB_WEAK`, `SOURCE_LLM`,
 `SOURCE_OPERATOR`, `SOURCE_CACHE`.
 
-### `services.cache` (`support_bot/services/cache.py`)
+### `services.cache` (`concierge_bot/services/cache.py`)
 
 ```python
 class AnswerCache:
@@ -367,7 +367,7 @@ class RateLimiter:
 обращения к Redis пропускаются на 30 секунд (см.
 [ADR-0005](adr/0005-redis-fail-open-with-circuit.md)).
 
-### `services.stats` (`support_bot/services/stats.py`)
+### `services.stats` (`concierge_bot/services/stats.py`)
 
 ```python
 class StatsService:
@@ -379,7 +379,7 @@ class StatsService:
 `get_admin_stats()` возвращает in-memory метрики сессии, размер векторной БД
 (`documents_in_vector_db`), агрегаты из БД (`db`) и `status`.
 
-### `storage.repository` (`support_bot/storage/repository.py`)
+### `storage.repository` (`concierge_bot/storage/repository.py`)
 
 ```python
 class Database:
@@ -396,7 +396,7 @@ class Database:
 
 Все методы **устойчивы к недоступности БД** (логируют и не роняют бота).
 
-### `rag.loaders` (`support_bot/rag/loaders.py`)
+### `rag.loaders` (`concierge_bot/rag/loaders.py`)
 
 ```python
 class DocumentLoader(ABC):
@@ -409,14 +409,14 @@ class UrlLoader(DocumentLoader): ...    # http/https (httpx + BeautifulSoup)
 def get_loader(source: str) -> DocumentLoader: ...
 ```
 
-### `rag.chunking` (`support_bot/rag/chunking.py`)
+### `rag.chunking` (`concierge_bot/rag/chunking.py`)
 
 ```python
 def chunk_document(document: Document, chunk_size: int = 500,
                    chunk_overlap: int = 50) -> list[Chunk]: ...
 ```
 
-### `rag.embeddings` (`support_bot/rag/embeddings.py`)
+### `rag.embeddings` (`concierge_bot/rag/embeddings.py`)
 
 ```python
 class EmbeddingProvider(Protocol):
@@ -431,7 +431,7 @@ def create_embedding_provider(provider: str, api_key: str | None = None,
 Провайдеры: `GigaChatEmbeddingProvider` (dim 1536), `LocalEmbeddingProvider`
 (dim 384, fastembed, метод `warmup()`).
 
-### `rag.retriever` (`support_bot/rag/retriever.py`)
+### `rag.retriever` (`concierge_bot/rag/retriever.py`)
 
 ```python
 class Retriever:
@@ -441,7 +441,7 @@ class Retriever:
     def update_threshold(self, threshold: float) -> None: ...
 ```
 
-### `rag.indexing` (`support_bot/rag/indexing.py`)
+### `rag.indexing` (`concierge_bot/rag/indexing.py`)
 
 ```python
 class IndexingService:
@@ -451,7 +451,7 @@ class IndexingService:
     async def reindex_source(self, source: str) -> IndexingResult: ...
 ```
 
-### `llm.base` (`support_bot/llm/base.py`)
+### `llm.base` (`concierge_bot/llm/base.py`)
 
 ```python
 class LlmClient(Protocol):
@@ -467,13 +467,13 @@ class CircuitBreaker:
     def reset(self) -> None: ...
 ```
 
-### `llm.factory` (`support_bot/llm/factory.py`)
+### `llm.factory` (`concierge_bot/llm/factory.py`)
 
 ```python
 def create_llm_client(settings: Settings) -> LlmClient: ...
 ```
 
-### `bot.formatter` (`support_bot/bot/formatter.py`)
+### `bot.formatter` (`concierge_bot/bot/formatter.py`)
 
 ```python
 def format_answer(answer: str, sources: list[str] | None = None, *,
@@ -489,7 +489,7 @@ def format_answer(answer: str, sources: list[str] | None = None, *,
 ## 6. Исключения
 
 Все доменные исключения наследуются от `RagAssistantError`
-(`support_bot/app/exceptions.py`):
+(`concierge_bot/app/exceptions.py`):
 
 ```
 RagAssistantError

@@ -5,7 +5,7 @@
 чтобы не требовать компиляции ``chroma-hnswlib`` (проблема на Windows
 без установленных MSVC C++ Build Tools).
 
-Совместим с :class:`~support_bot.rag.store_protocol.VectorStoreProtocol`:
+Совместим с :class:`~concierge_bot.rag.store_protocol.VectorStoreProtocol`:
 ``distance`` возвращается в пространстве Chroma cosine (``1 - cos``, 0..2),
 поэтому порог similarity в retriever работает одинаково для обоих бэкендов.
 """
@@ -19,7 +19,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from support_bot.rag.embeddings import EmbeddingProvider
+from concierge_bot.rag.embeddings import EmbeddingProvider
 
 logger = logging.getLogger(__name__)
 

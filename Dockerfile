@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Multi-stage сборка: зависимости ставятся в builder, в runtime едет только venv.
-# Контекст сборки — корень проекта support_bot/ (см. docker-compose.yml: context: .).
+# Контекст сборки — корень проекта concierge_bot/ (см. docker-compose.yml: context: .).
 
 FROM python:3.12-slim AS builder
 
@@ -27,7 +27,7 @@ COPY --from=builder /opt/venv /opt/venv
 
 WORKDIR /app
 
-COPY support_bot ./support_bot
+COPY concierge_bot ./concierge_bot
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
 
@@ -38,6 +38,6 @@ RUN useradd --create-home --uid 10001 bot \
 USER bot
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import support_bot.main"]
+    CMD ["python", "-c", "import concierge_bot.main"]
 
-CMD ["python", "-m", "support_bot.main", "run"]
+CMD ["python", "-m", "concierge_bot.main", "run"]

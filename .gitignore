@@ -28,6 +28,11 @@ htmlcov/
 # Логи
 *.log
 
+# Отладочные артефакты
+_out.txt
+_verify*.py
+_*.txt
+
 # IDE
 .idea/
 .vscode/

@@ -12,10 +12,10 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from support_bot.rag.store_protocol import VectorStoreProtocol
-    from support_bot.services.cache import AnswerCache
-    from support_bot.services.conversation import ConversationService
-    from support_bot.storage.repository import Database
+    from concierge_bot.rag.store_protocol import VectorStoreProtocol
+    from concierge_bot.services.cache import AnswerCache
+    from concierge_bot.services.conversation import ConversationService
+    from concierge_bot.storage.repository import Database
 
 logger = logging.getLogger(__name__)
 

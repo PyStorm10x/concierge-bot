@@ -12,7 +12,7 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from support_bot.bot.context import BotContext
+from concierge_bot.bot.context import BotContext
 
 logger = logging.getLogger(__name__)
 

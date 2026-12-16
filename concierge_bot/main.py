@@ -1,9 +1,9 @@
 """Точка входа AI-ассистента поддержки.
 
 Команды:
-- ``python -m support_bot.main run``   — запуск Telegram-бота (по умолчанию)
-- ``python -m support_bot.main index <url|путь> [...]`` — индексация источников
-- ``python -m support_bot.main reset [-y] [--keep-cache]`` — очистка базы данных
+- ``python -m concierge_bot.main run``   — запуск Telegram-бота (по умолчанию)
+- ``python -m concierge_bot.main index <url|путь> [...]`` — индексация источников
+- ``python -m concierge_bot.main reset [-y] [--keep-cache]`` — очистка базы данных
 """
 
 from __future__ import annotations
@@ -15,20 +15,20 @@ import logging
 import sys
 from pathlib import Path
 
-from support_bot.app.config import Settings, get_settings
-from support_bot.app.logging_setup import configure_logging
-from support_bot.bot.context import BotContext
-from support_bot.bot.main import run_bot
-from support_bot.llm.base import LlmClient
-from support_bot.llm.factory import create_llm_client
-from support_bot.rag.embeddings import create_embedding_provider
-from support_bot.rag.indexing import IndexingService
-from support_bot.rag.retriever import Retriever
-from support_bot.rag.store_factory import create_vector_store
-from support_bot.services.cache import AnswerCache, RateLimiter
-from support_bot.services.conversation import ConversationService
-from support_bot.services.stats import StatsService
-from support_bot.storage.repository import Database
+from concierge_bot.app.config import Settings, get_settings
+from concierge_bot.app.logging_setup import configure_logging
+from concierge_bot.bot.context import BotContext
+from concierge_bot.bot.main import run_bot
+from concierge_bot.llm.base import LlmClient
+from concierge_bot.llm.factory import create_llm_client
+from concierge_bot.rag.embeddings import create_embedding_provider
+from concierge_bot.rag.indexing import IndexingService
+from concierge_bot.rag.retriever import Retriever
+from concierge_bot.rag.store_factory import create_vector_store
+from concierge_bot.services.cache import AnswerCache, RateLimiter
+from concierge_bot.services.conversation import ConversationService
+from concierge_bot.services.stats import StatsService
+from concierge_bot.storage.repository import Database
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +234,7 @@ async def _amain(args: argparse.Namespace) -> int:
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="support-bot")
+    parser = argparse.ArgumentParser(prog="concierge-bot")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("run", help="запустить Telegram-бота (long polling)")

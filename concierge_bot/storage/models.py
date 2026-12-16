@@ -1,4 +1,4 @@
-"""SQLAlchemy-модели support_bot.
+"""SQLAlchemy-модели concierge_bot.
 
 Храним:
 - QueryLog — история вопросов/ответов для анализа fallback-доли.

@@ -18,18 +18,18 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from support_bot.llm.base import LlmClient
-from support_bot.rag.prompt import (
+from concierge_bot.llm.base import LlmClient
+from concierge_bot.rag.prompt import (
     FALLBACK_MESSAGE,
     GENERAL_SYSTEM_PROMPT,
     NO_INFO_PREFIX,
     PARTIAL_MATCH_PREFIX,
 )
-from support_bot.rag.retriever import Retriever
-from support_bot.services.cache import AnswerCache
+from concierge_bot.rag.retriever import Retriever
+from concierge_bot.services.cache import AnswerCache
 
 if TYPE_CHECKING:
-    from support_bot.storage.repository import Database
+    from concierge_bot.storage.repository import Database
 
 logger = logging.getLogger(__name__)
 

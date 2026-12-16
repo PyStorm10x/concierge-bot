@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from support_bot.app.config import Settings
-from support_bot.rag.embeddings import EmbeddingProvider
-from support_bot.rag.indexing import IndexingService
-from support_bot.services.cache import AnswerCache, RateLimiter
-from support_bot.services.conversation import ConversationService
-from support_bot.services.stats import StatsService
-from support_bot.storage.repository import Database
+from concierge_bot.app.config import Settings
+from concierge_bot.rag.embeddings import EmbeddingProvider
+from concierge_bot.rag.indexing import IndexingService
+from concierge_bot.services.cache import AnswerCache, RateLimiter
+from concierge_bot.services.conversation import ConversationService
+from concierge_bot.services.stats import StatsService
+from concierge_bot.storage.repository import Database
 
 
 @dataclass(slots=True)

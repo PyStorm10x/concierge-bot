@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from support_bot.bot.formatter import (
+from concierge_bot.bot.formatter import (
     FormattedAnswer,
     _escape_html,
     _parse_source,

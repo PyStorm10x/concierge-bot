@@ -1,4 +1,4 @@
-"""Alembic environment для асинхронного SQLAlchemy (support_bot)."""
+"""Alembic environment для асинхронного SQLAlchemy (concierge_bot)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from support_bot.app.config import get_settings
-from support_bot.storage.models import Base
+from concierge_bot.app.config import get_settings
+from concierge_bot.storage.models import Base
 
 config = context.config
 

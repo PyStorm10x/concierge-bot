@@ -9,7 +9,7 @@
 
 ## Решение
 
-Ввести интерфейс `VectorStoreProtocol` (`support_bot/rag/store_protocol.py`) и
+Ввести интерфейс `VectorStoreProtocol` (`concierge_bot/rag/store_protocol.py`) и
 две реализации:
 - `VectorStore` — обёртка над ChromaDB (встроенная или по HTTP);
 - `LocalVectorStore` — файловый бэкенд на чистом Python (JSON + косинусное

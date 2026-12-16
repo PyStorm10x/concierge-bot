@@ -87,11 +87,11 @@
 
 ### Способ 3. Из командной строки (для массовой загрузки)
 
-Из каталога `support_bot/`:
+Из каталога `concierge_bot/`:
 
 ```bash
-python -m support_bot.main index ./docs/faq.md
-python -m support_bot.main index ./docs/price.pdf https://example.com/help
+python -m concierge_bot.main index ./docs/faq.md
+python -m concierge_bot.main index ./docs/price.pdf https://example.com/help
 ```
 
 ### Проверить, что загружено
@@ -205,13 +205,13 @@ Telegram отдельным уведомлением:
 
 ```bash
 # с подтверждением
-python -m support_bot.main reset
+python -m concierge_bot.main reset
 
 # без подтверждения
-python -m support_bot.main reset --yes
+python -m concierge_bot.main reset --yes
 
 # оставить кэш ответов
-python -m support_bot.main reset --yes --keep-cache
+python -m concierge_bot.main reset --yes --keep-cache
 ```
 
 Что чистится командой `reset`:
@@ -220,7 +220,7 @@ python -m support_bot.main reset --yes --keep-cache
 | --- | --- | --- |
 | Векторы (local) | `data/local_vectors.json` | да |
 | Векторы (ChromaDB) | `data/chroma/` | да |
-| История и документы (SQLite) | `data/support_bot.db` | да |
+| История и документы (SQLite) | `data/concierge_bot.db` | да |
 | Кэш ответов (Redis) | `REDIS_URL` | да (кроме `--keep-cache`) |
 | Загруженные файлы | `data/uploads/` | **нет** (удалите вручную) |
 

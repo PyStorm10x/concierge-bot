@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from support_bot.app.exceptions import (
+from concierge_bot.app.exceptions import (
     CircuitOpenError,
     LlmConnectionError,
 )
-from support_bot.llm.base import CircuitBreaker
-from support_bot.llm.ollama_client import OllamaClient
-from support_bot.llm.openai_client import OpenAiClient
+from concierge_bot.llm.base import CircuitBreaker
+from concierge_bot.llm.ollama_client import OllamaClient
+from concierge_bot.llm.openai_client import OpenAiClient
 
 
 def _make_response(status_code: int, payload: dict | None = None) -> MagicMock:

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from support_bot.services.stats import StatsService
+from concierge_bot.services.stats import StatsService
 
 
 def _make_stats(vector_count=3, cache_removed=2, db_stats=None):

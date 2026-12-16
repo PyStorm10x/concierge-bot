@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from support_bot.app.exceptions import DocumentLoadError
-from support_bot.rag.loaders import PdfLoader, TextLoader, UrlLoader, get_loader
+from concierge_bot.app.exceptions import DocumentLoadError
+from concierge_bot.rag.loaders import PdfLoader, TextLoader, UrlLoader, get_loader
 
 
 class TestTextLoader:

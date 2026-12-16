@@ -20,7 +20,7 @@
 Логи идут в stdout. При `LOG_JSON=true` — по одной JSON-записи на строку:
 
 ```json
-{"ts": "...", "level": "ERROR", "logger": "support_bot.bot.admin",
+{"ts": "...", "level": "ERROR", "logger": "concierge_bot.bot.admin",
  "message": "Ошибка индексации файла: ...", "exception": "Traceback ..."}
 ```
 
@@ -34,7 +34,7 @@
 # в .env: LOG_JSON=false, LOG_LEVEL=DEBUG
 ```
 
-Поле `logger` показывает модуль: `support_bot.bot.admin`, `...rag.loaders`,
+Поле `logger` показывает модуль: `concierge_bot.bot.admin`, `...rag.loaders`,
 `...llm.factory`, `...services.cache` и т. д.
 
 ---
@@ -50,7 +50,7 @@
 | `Неизвестный EMBEDDING_PROVIDER: ...` | опечатка | допустимо `gigachat` \| `local` |
 | Процесс падает сразу, до Telegram | это **fail-fast** — так задумано | исправьте `.env` |
 
-Валидация — в `support_bot/app/config.py` (`_validate_provider_keys`,
+Валидация — в `concierge_bot/app/config.py` (`_validate_provider_keys`,
 `_normalize_admin_id`).
 
 ---
@@ -103,7 +103,7 @@ try again»). Обычно не требует действий. Если пов
 2. Установите её в venv и **перезапустите бота**:
 
 ```bash
-cd support_bot
+cd concierge_bot
 venv\Scripts\python.exe -m pip install -e ".[dev]"   # Windows
 # или: python -m pip install "cryptography>=42,<47"
 ```

@@ -1,4 +1,4 @@
-# Runtime-зависимости AI-ассистента поддержки (support_bot).
+# Runtime-зависимости AI-ассистента поддержки (concierge_bot).
 # Синхронизированы с [project].dependencies в pyproject.toml
 # (проверяется тестом tests/test_dependencies.py).
 #

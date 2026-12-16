@@ -15,7 +15,7 @@ import time
 import uuid
 from typing import Any, Protocol
 
-from support_bot.app.exceptions import EmbeddingProviderError
+from concierge_bot.app.exceptions import EmbeddingProviderError
 
 logger = logging.getLogger(__name__)
 

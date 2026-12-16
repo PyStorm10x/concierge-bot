@@ -8,9 +8,9 @@ import signal
 
 from aiogram import Bot, Dispatcher
 
-from support_bot.bot import admin, handlers
-from support_bot.bot.context import BotContext
-from support_bot.bot.filters import IsAdmin
+from concierge_bot.bot import admin, handlers
+from concierge_bot.bot.context import BotContext
+from concierge_bot.bot.filters import IsAdmin
 
 logger = logging.getLogger(__name__)
 

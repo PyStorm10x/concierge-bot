@@ -20,13 +20,13 @@ from tenacity import (
     wait_exponential,
 )
 
-from support_bot.app.exceptions import (
+from concierge_bot.app.exceptions import (
     CircuitOpenError,
     LlmConnectionError,
     LlmResponseError,
 )
-from support_bot.llm.base import CircuitBreaker, LlmClient
-from support_bot.rag.prompt import SYSTEM_PROMPT, build_user_message
+from concierge_bot.llm.base import CircuitBreaker, LlmClient
+from concierge_bot.rag.prompt import SYSTEM_PROMPT, build_user_message
 
 logger = logging.getLogger(__name__)
 

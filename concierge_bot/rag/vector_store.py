@@ -15,8 +15,8 @@ import asyncio
 import logging
 from typing import Any
 
-from support_bot.app.exceptions import VectorStoreConnectionError
-from support_bot.rag.embeddings import EmbeddingProvider
+from concierge_bot.app.exceptions import VectorStoreConnectionError
+from concierge_bot.rag.embeddings import EmbeddingProvider
 
 logger = logging.getLogger(__name__)
 

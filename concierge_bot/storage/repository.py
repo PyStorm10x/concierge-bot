@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from support_bot.storage.models import Base, DocumentMeta, QueryLog
+from concierge_bot.storage.models import Base, DocumentMeta, QueryLog
 
 logger = logging.getLogger(__name__)
 
