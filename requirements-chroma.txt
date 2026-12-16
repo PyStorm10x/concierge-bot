@@ -1,0 +1,5 @@
+# Зависимости с поддержкой ChromaDB (бэкенд VECTOR_BACKEND=chroma).
+# Используется Docker-сборкой (Linux — готовые manylinux-wheels).
+# На Windows требует MSVC C++ Build Tools либо установки в WSL/Docker.
+-r requirements.txt
+chromadb>=0.5,<1

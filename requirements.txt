@@ -1,0 +1,25 @@
+# Runtime-зависимости AI-ассистента поддержки (support_bot).
+# Синхронизированы с [project].dependencies в pyproject.toml
+# (проверяется тестом tests/test_dependencies.py).
+#
+# ChromaDB намеренно вынесена в requirements-chroma.txt: она требует
+# компиляции chroma-hnswlib (на Windows — MSVC C++ Build Tools).
+aiogram>=3.10,<4
+httpx>=0.27,<1
+pydantic-settings>=2.4,<3
+tenacity>=9,<10
+
+# RAG
+fastembed>=0.4,<1
+pypdf>=4.0,<5
+beautifulsoup4>=4.12,<5
+
+# Хранилище и кэш
+sqlalchemy[asyncio]>=2.0,<3
+asyncpg>=0.30,<1
+aiosqlite>=0.20,<1
+alembic>=1.13,<2
+redis>=5.0,<6
+
+# pypdf требует cryptography для PDF с AES-шифрованием.
+cryptography>=42,<47

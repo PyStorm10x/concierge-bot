@@ -1,0 +1,67 @@
+# Локальный запуск / деплой AI-ассистента поддержки одной командой:
+#   cd support_bot && docker compose up --build
+services:
+  bot:
+    build:
+      context: .
+    image: support-bot:latest
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://support:support@postgres:5432/support_bot
+      REDIS_URL: redis://redis:6379/0
+      VECTOR_BACKEND: chroma
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      CHROMA_PATH: /app/data/chroma
+      UPLOAD_DIR: /app/data/uploads
+      LOG_JSON: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      chroma:
+        condition: service_started
+    volumes:
+      - bot-data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: support
+      POSTGRES_PASSWORD: support
+      POSTGRES_DB: support_bot
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U support -d support_bot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  chroma:
+    image: chromadb/chroma:0.5.5
+    volumes:
+      - chroma-data:/chroma/chroma
+    restart: unless-stopped
+
+volumes:
+  bot-data:
+  redis-data:
+  pg-data:
+  chroma-data:
