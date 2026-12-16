@@ -12,7 +12,15 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
-_EXTRA_FIELDS = ("event", "homework_id", "status", "chat_id", "attempt", "user_id")
+_EXTRA_FIELDS = (
+    "event",
+    "status",
+    "user_id",
+    "chat_id",
+    "answer_source",
+    "doc_source",
+    "correlation_id",
+)
 
 
 class JsonFormatter(logging.Formatter):

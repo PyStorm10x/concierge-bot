@@ -97,6 +97,7 @@ def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
         vector_store=vector_store,
         answer_cache=answer_cache,
         database=database,
+        rate_limiter=rate_limiter,
     )
 
     return BotContext(
@@ -108,6 +109,7 @@ def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
         cache=answer_cache,
         database=database,
         embedding_provider=embedding_provider,
+        llm=llm_client,
     )
 
 
@@ -126,7 +128,7 @@ async def _run_index(ctx: BotContext, sources: list[str]) -> int:
             )
         except Exception as exc:
             logger.exception("Ошибка индексации %s: %s", source, exc)
-            print(f"❌ {source}: {exc}", file=sys.stderr)
+            print(f"❌ {source}: {type(exc).__name__}", file=sys.stderr)
             exit_code = 1
     return exit_code
 

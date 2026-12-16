@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
@@ -43,7 +43,7 @@ async def cmd_help(message: Message, ctx: BotContext) -> None:
 
 
 @router.message(F.text)
-async def handle_question(message: Message, ctx: BotContext) -> None:
+async def handle_question(message: Message, ctx: BotContext, bot: Bot) -> None:
     """Основной обработчик вопросов: rate limit → RAG → ответ."""
     user = message.from_user
     user_id = str(user.id) if user else "unknown"
@@ -63,7 +63,7 @@ async def handle_question(message: Message, ctx: BotContext) -> None:
         await message.answer(
             "Извините, произошла техническая ошибка. Передаю вопрос оператору."
         )
-        await _notify_admin(message, ctx, question)
+        await _notify_admin(message, ctx, bot, question)
         return
 
     formatted = format_answer(
@@ -77,7 +77,7 @@ async def handle_question(message: Message, ctx: BotContext) -> None:
     await _send_formatted(message, formatted)
 
     if result.fallback:
-        await _notify_admin(message, ctx, question)
+        await _notify_admin(message, ctx, bot, question)
 
 
 async def _send_formatted(message: Message, formatted: FormattedAnswer) -> None:
@@ -105,14 +105,13 @@ async def _send_formatted(message: Message, formatted: FormattedAnswer) -> None:
         )
 
 
-async def _notify_admin(message: Message, ctx: BotContext, question: str) -> None:
+async def _notify_admin(
+    message: Message, ctx: BotContext, bot: Bot, question: str
+) -> None:
     """Уведомляет оператора о вопросе, на который не нашлось ответа."""
     user = message.from_user
     username = f"@{user.username}" if user and user.username else "без username"
     user_id = user.id if user else "unknown"
-    bot = message.bot
-    if bot is None:  # pragma: no cover - защитная проверка
-        return
     try:
         await bot.send_message(
             ctx.settings.telegram_admin_id,

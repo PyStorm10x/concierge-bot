@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from concierge_bot.rag.store_protocol import VectorStoreProtocol
-    from concierge_bot.services.cache import AnswerCache
+    from concierge_bot.services.cache import AnswerCache, RateLimiter
     from concierge_bot.services.conversation import ConversationService
     from concierge_bot.storage.repository import Database
 
@@ -29,11 +29,13 @@ class StatsService:
         vector_store: VectorStoreProtocol,
         answer_cache: AnswerCache | None = None,
         database: Database | None = None,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._conversation = conversation_service
         self._vector_store = vector_store
         self._cache = answer_cache
         self._database = database
+        self._rate_limiter = rate_limiter
 
     async def get_admin_stats(self) -> dict[str, Any]:
         """Возвращает полную статистику для админ-панели."""
@@ -52,6 +54,9 @@ class StatsService:
             except Exception as exc:
                 logger.warning("Не удалось получить статистику из БД: %s", exc)
 
+        stats["rate_limiter_degraded"] = bool(
+            self._rate_limiter is not None and self._rate_limiter.is_degraded()
+        )
         stats["status"] = "ok"
         return stats
 

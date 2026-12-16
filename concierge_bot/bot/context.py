@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from concierge_bot.app.config import Settings
+from concierge_bot.llm.base import LlmClient
 from concierge_bot.rag.embeddings import EmbeddingProvider
 from concierge_bot.rag.indexing import IndexingService
 from concierge_bot.services.cache import AnswerCache, RateLimiter
@@ -25,3 +26,4 @@ class BotContext:
     cache: AnswerCache
     database: Database
     embedding_provider: EmbeddingProvider
+    llm: LlmClient

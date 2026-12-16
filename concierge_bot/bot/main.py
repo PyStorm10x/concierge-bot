@@ -53,6 +53,8 @@ async def run_bot(ctx: BotContext) -> None:
     """Запускает polling и корректно завершается по сигналу."""
     bot = Bot(token=ctx.settings.telegram_token.get_secret_value())
     dp = create_dispatcher(ctx)
+    # aiogram подставляет bot в обработчики как аргумент `bot`.
+    dp["bot"] = bot
 
     stop_event = asyncio.Event()
     _install_signal_handlers(stop_event)

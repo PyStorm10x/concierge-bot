@@ -8,11 +8,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
 from concierge_bot.bot.context import BotContext
+from concierge_bot.bot.validation import validate_upload
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,8 @@ async def cmd_stats(message: Message, ctx: BotContext) -> None:
             f"Всего запросов в БД: {db.get('total_queries', 0)} "
             f"(fallback {db.get('fallback_rate', 0.0)}%)"
         )
+    if stats.get("rate_limiter_degraded"):
+        lines.append("⚠️ Rate limiter: DEGRADED (Redis недоступен)")
     await message.answer("\n".join(lines))
 
 
@@ -106,7 +109,7 @@ async def cmd_index(message: Message, ctx: BotContext) -> None:
         result = await ctx.indexing.index_source(source)
     except Exception as exc:
         logger.exception("Ошибка индексации %s: %s", source, exc)
-        await message.answer(f"❌ Не удалось проиндексировать: {exc}")
+        await message.answer("❌ Не удалось проиндексировать. Детали в логах.")
         return
     await ctx.database.upsert_document(
         result.source, result.doc_type, result.chunks_indexed
@@ -139,14 +142,20 @@ async def cmd_reindex(message: Message, ctx: BotContext) -> None:
 
 
 @router.message(F.document)
-async def handle_document(message: Message, ctx: BotContext) -> None:
+async def handle_document(message: Message, ctx: BotContext, bot: Bot) -> None:
     """Загрузка и индексация файла (.txt/.md/.pdf)."""
     document = message.document
     if document is None or document.file_name is None:
         return
 
-    bot = message.bot
-    if bot is None:  # pragma: no cover - защитная проверка
+    err = validate_upload(
+        document.file_name,
+        document.file_size,
+        document.mime_type,
+        ctx.settings.max_upload_size_mb,
+    )
+    if err:
+        await message.answer(f"❌ {err}")
         return
 
     upload_dir = Path(ctx.settings.upload_dir)
@@ -157,7 +166,7 @@ async def handle_document(message: Message, ctx: BotContext) -> None:
         await bot.download(document, destination=destination)
     except Exception as exc:
         logger.exception("Ошибка скачивания файла: %s", exc)
-        await message.answer(f"❌ Не удалось скачать файл: {exc}")
+        await message.answer("❌ Не удалось скачать файл. Детали в логах.")
         return
 
     await message.answer(f"⏳ Индексирую файл: {destination.name}")
@@ -165,7 +174,7 @@ async def handle_document(message: Message, ctx: BotContext) -> None:
         result = await ctx.indexing.index_source(str(destination))
     except Exception as exc:
         logger.exception("Ошибка индексации файла: %s", exc)
-        await message.answer(f"❌ Не удалось проиндексировать: {exc}")
+        await message.answer("❌ Не удалось проиндексировать. Детали в логах.")
         return
 
     await ctx.database.upsert_document(

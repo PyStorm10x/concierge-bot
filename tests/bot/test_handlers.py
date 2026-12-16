@@ -27,9 +27,13 @@ def _make_message(text: str = "вопрос", uid: int = 1):
     message.from_user = SimpleNamespace(id=uid, username="user")
     message.text = text
     message.answer = AsyncMock()
-    message.bot = MagicMock()
-    message.bot.send_message = AsyncMock()
     return message
+
+
+def _make_bot():
+    bot = MagicMock()
+    bot.send_message = AsyncMock()
+    return bot
 
 
 class TestUserHandlers:
@@ -39,8 +43,9 @@ class TestUserHandlers:
     async def test_rate_limited(self):
         ctx = _make_ctx(rate_allowed=False)
         message = _make_message()
+        bot = _make_bot()
 
-        await handlers.handle_question(message, ctx)
+        await handlers.handle_question(message, ctx, bot)
 
         message.answer.assert_awaited_once()
         ctx.conversation.process.assert_not_awaited()
@@ -56,15 +61,16 @@ class TestUserHandlers:
         )
         ctx = _make_ctx(result=result)
         message = _make_message()
+        bot = _make_bot()
 
-        await handlers.handle_question(message, ctx)
+        await handlers.handle_question(message, ctx, bot)
 
         # Теперь ответ отправляется с parse_mode и reply_markup
         call_args, call_kwargs = message.answer.call_args
         assert "Ответ" in call_args[0]
         assert call_kwargs["parse_mode"] == "HTML"
         assert call_kwargs["reply_markup"] is not None
-        message.bot.send_message.assert_not_awaited()
+        bot.send_message.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_fallback_notifies_admin(self):
@@ -77,25 +83,27 @@ class TestUserHandlers:
         )
         ctx = _make_ctx(result=result)
         message = _make_message()
+        bot = _make_bot()
 
-        await handlers.handle_question(message, ctx)
+        await handlers.handle_question(message, ctx, bot)
 
         call_args, call_kwargs = message.answer.call_args
         assert "Не знаю" in call_args[0]
         # Без fallback — клавиатура источников не нужна
         assert call_kwargs["reply_markup"] is None
-        message.bot.send_message.assert_awaited_once()
+        bot.send_message.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_error_is_handled(self):
         ctx = _make_ctx()
         ctx.conversation.process = AsyncMock(side_effect=RuntimeError("boom"))
         message = _make_message()
+        bot = _make_bot()
 
-        await handlers.handle_question(message, ctx)
+        await handlers.handle_question(message, ctx, bot)
 
         message.answer.assert_awaited_once()
-        message.bot.send_message.assert_awaited_once()
+        bot.send_message.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_command(self):

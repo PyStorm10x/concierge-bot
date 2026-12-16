@@ -84,9 +84,7 @@ class GigaChatEmbeddingProvider:
             )
         return self._client
 
-    async def _post_embeddings(
-        self, token: str, texts: list[str]
-    ) -> httpx.Response:
+    async def _post_embeddings(self, token: str, texts: list[str]) -> httpx.Response:
         client = self._get_client()
         return await client.post(
             f"{self._api_url}/embeddings",
@@ -112,9 +110,7 @@ class GigaChatEmbeddingProvider:
 
         items = data.get("data", [])
         ordered = sorted(items, key=lambda item: item.get("index", 0))
-        vectors = [
-            item["embedding"] for item in ordered if "embedding" in item
-        ]
+        vectors = [item["embedding"] for item in ordered if "embedding" in item]
         if len(vectors) != expected:
             raise EmbeddingProviderError(
                 f"GigaChat вернул {len(vectors)} векторов на {expected} текстов"

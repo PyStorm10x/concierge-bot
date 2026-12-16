@@ -41,9 +41,7 @@ class Settings(BaseSettings):
     # base64(client_id:secret) — копируется из личного кабинета GigaChat.
     gigachat_credentials: SecretStr
     gigachat_scope: str = "GIGACHAT_API_PERS"
-    gigachat_auth_url: str = (
-        "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
-    )
+    gigachat_auth_url: str = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     gigachat_api_url: str = "https://gigachat.devices.sberbank.ru/api/v1"
     gigachat_llm_model: str = "GigaChat"
     gigachat_embedding_model: str = "Embeddings"
@@ -64,6 +62,8 @@ class Settings(BaseSettings):
     vector_backend: Literal["chroma", "local"] = "local"
     vector_store_path: Path = Path("./data/local_vectors.json")
     upload_dir: Path = Path("./data/uploads")
+    max_upload_size_mb: int = Field(default=20, ge=1, le=200)
+    allowed_extensions: str = ".txt,.md,.pdf"
 
     # ── RAG ───────────────────────────────────────────────────────
     rag_top_k: int = Field(default=5, ge=1, le=20)
@@ -127,9 +127,7 @@ class Settings(BaseSettings):
                 "GIGACHAT_CREDENTIALS must be base64(client_id:secret)"
             ) from exc
         if ":" not in decoded:
-            raise ValueError(
-                "GIGACHAT_CREDENTIALS must be base64(client_id:secret)"
-            )
+            raise ValueError("GIGACHAT_CREDENTIALS must be base64(client_id:secret)")
         return self
 
 

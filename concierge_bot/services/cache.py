@@ -59,6 +59,10 @@ class _RedisGate:
         """True, если Redis временно считается недоступным."""
         return time.monotonic() < self._open_until
 
+    def is_degraded(self) -> bool:
+        """True, если предохранитель открыт (Redis недоступен)."""
+        return self.is_open()
+
     def trip(self) -> None:
         """Открывает предохранитель на ``cooldown`` секунд."""
         self._open_until = time.monotonic() + self._cooldown
@@ -113,9 +117,7 @@ class AnswerCache:
             return None
         try:
             redis = self._get_redis()
-            result: str | None = await asyncio.to_thread(
-                redis.get, self._key(query)
-            )
+            result: str | None = await asyncio.to_thread(redis.get, self._key(query))
         except Exception as exc:
             self._gate.trip()
             logger.warning("Ошибка чтения кэша: %s", exc)
@@ -231,6 +233,10 @@ class RateLimiter:
                 self._window,
             )
         return bool(allowed)
+
+    def is_degraded(self) -> bool:
+        """True, если Redis временно недоступен (fail-open режим)."""
+        return self._gate.is_degraded()
 
     async def reset(self, user_id: str) -> None:
         """Сбрасывает счётчик пользователя."""

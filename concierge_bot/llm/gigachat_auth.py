@@ -112,7 +112,7 @@ class GigaChatAuth:
             raise GigaChatAuthError("GigaChat OAuth не вернул access_token")
 
         expires_at = data.get("expires_at")
-        if isinstance(expires_at, (int, float)) and expires_at > 0:
+        if isinstance(expires_at, int | float) and expires_at > 0:
             # expires_at — Unix time в миллисекундах.
             self._expires_at = float(expires_at) / 1000.0
         else:

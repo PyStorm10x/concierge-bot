@@ -77,10 +77,7 @@ class GigaChatClient(LlmClient):
         if not context:
             return prompt
         return (
-            "<<<CONTEXT>>>\n"
-            f"{context}\n"
-            "<<<END_CONTEXT>>>\n\n"
-            f"Вопрос: {prompt}"
+            "<<<CONTEXT>>>\n" f"{context}\n" "<<<END_CONTEXT>>>\n\n" f"Вопрос: {prompt}"
         )
 
     async def generate(
@@ -106,8 +103,12 @@ class GigaChatClient(LlmClient):
 
         try:
             return cast(str, await self._circuit_breaker.call(_do_request))
-        except (CircuitOpenError, LlmConnectionError, LlmRateLimitError,
-                LlmResponseError):
+        except (
+            CircuitOpenError,
+            LlmConnectionError,
+            LlmRateLimitError,
+            LlmResponseError,
+        ):
             raise
         except Exception as exc:
             logger.error("Ошибка генерации ответа GigaChat: %s", exc)
@@ -115,9 +116,7 @@ class GigaChatClient(LlmClient):
                 f"Не удалось получить ответ GigaChat: {exc}"
             ) from exc
 
-    async def _post_chat(
-        self, token: str, payload: dict[str, Any]
-    ) -> httpx.Response:
+    async def _post_chat(self, token: str, payload: dict[str, Any]) -> httpx.Response:
         client = self._get_client()
         return await client.post(
             f"{self._api_url}/chat/completions",

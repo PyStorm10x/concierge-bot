@@ -14,4 +14,3 @@ class TestCreateLlmClient:
         settings = Settings(_env_file=None, **env_values)
         client = create_llm_client(settings)
         assert isinstance(client, GigaChatClient)
-

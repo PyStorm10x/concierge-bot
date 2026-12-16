@@ -71,4 +71,4 @@ class TestIndexingService:
         metadatas = store.add_documents.await_args.args[2]
         for meta in metadatas:
             for value in meta.values():
-                assert isinstance(value, (str, int, float, bool))
+                assert isinstance(value, str | int | float | bool)

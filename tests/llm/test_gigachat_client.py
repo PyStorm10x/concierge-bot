@@ -101,9 +101,7 @@ class TestGigaChatAuth:
         tokens = iter(["token-1", "token-2"])
 
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(
-                200, json=_token_payload(next(tokens), ttl_ms=10_000)
-            )
+            return httpx.Response(200, json=_token_payload(next(tokens), ttl_ms=10_000))
 
         auth = GigaChatAuth(credentials=CREDENTIALS, auth_url=AUTH_URL)
         auth._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
