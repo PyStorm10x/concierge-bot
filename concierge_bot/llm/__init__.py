@@ -1,1 +1,1 @@
-"""LLM-клиенты (OpenAI, Ollama) и circuit breaker."""
+"""LLM-клиент GigaChat, OAuth-аутентификация и circuit breaker."""

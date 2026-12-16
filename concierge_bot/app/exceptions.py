@@ -30,6 +30,10 @@ class CircuitOpenError(RagAssistantError):
     """Circuit breaker открыт — вызов LLM заблокирован."""
 
 
+class GigaChatAuthError(RagAssistantError):
+    """Не удалось получить OAuth-токен GigaChat."""
+
+
 # ── Embeddings ───────────────────────────────────────────────────
 
 

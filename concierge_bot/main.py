@@ -21,7 +21,7 @@ from concierge_bot.bot.context import BotContext
 from concierge_bot.bot.main import run_bot
 from concierge_bot.llm.base import LlmClient
 from concierge_bot.llm.factory import create_llm_client
-from concierge_bot.rag.embeddings import create_embedding_provider
+from concierge_bot.rag.embeddings import GigaChatEmbeddingProvider
 from concierge_bot.rag.indexing import IndexingService
 from concierge_bot.rag.retriever import Retriever
 from concierge_bot.rag.store_factory import create_vector_store
@@ -57,14 +57,12 @@ def _ensure_data_dirs(settings: Settings) -> None:
 
 def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
     """Собирает все зависимости приложения."""
-    embedding_provider = create_embedding_provider(
-        provider=settings.embedding_provider,
-        api_key=(
-            settings.gigachat_api_key.get_secret_value()
-            if settings.gigachat_api_key is not None
-            else None
-        ),
-        model_name=settings.local_embedding_model,
+    embedding_provider = GigaChatEmbeddingProvider(
+        credentials=settings.gigachat_credentials.get_secret_value(),
+        scope=settings.gigachat_scope,
+        auth_url=settings.gigachat_auth_url,
+        api_url=settings.gigachat_api_url,
+        model=settings.gigachat_embedding_model,
         verify_ssl=settings.gigachat_verify_ssl,
     )
 
@@ -133,26 +131,6 @@ async def _run_index(ctx: BotContext, sources: list[str]) -> int:
     return exit_code
 
 
-async def _warmup_embeddings(ctx: BotContext) -> None:
-    """Заранее загружает модель эмбеддингов (скачивание при первом запуске)."""
-    warmup = getattr(ctx.embedding_provider, "warmup", None)
-    if warmup is None:
-        return
-    logger.info(
-        "Загрузка модели эмбеддингов (при первом запуске может занять "
-        "несколько минут — скачивается ~240 МБ)..."
-    )
-    try:
-        await warmup()
-        logger.info("Модель эмбеддингов готова")
-    except Exception as exc:  # pragma: no cover - зависит от сети/диска
-        logger.warning(
-            "Не удалось прогреть модель эмбеддингов: %s "
-            "(будет загружена при первом запросе)",
-            exc,
-        )
-
-
 def _configure_console() -> None:
     """Делает вывод CLI устойчивым к непечатаемым символам.
 
@@ -203,9 +181,9 @@ async def _amain(args: argparse.Namespace) -> int:
     else:
         vector_db_desc = f"ChromaDB({settings.chroma_path})"
     logger.info(
-        "Запуск: LLM=%s, embeddings=%s, vector_db=%s",
-        settings.llm_provider,
-        settings.embedding_provider,
+        "Запуск: LLM=GigaChat(%s), embeddings=GigaChat(%s), vector_db=%s",
+        settings.gigachat_llm_model,
+        settings.gigachat_embedding_model,
         vector_db_desc,
     )
 
@@ -213,9 +191,6 @@ async def _amain(args: argparse.Namespace) -> int:
     ctx = build_context(settings, llm_client)
     _ensure_data_dirs(settings)
     await ctx.database.init_models()
-
-    if args.command in ("run", "index"):
-        await _warmup_embeddings(ctx)
 
     try:
         if args.command == "index":

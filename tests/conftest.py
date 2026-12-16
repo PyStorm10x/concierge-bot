@@ -12,10 +12,12 @@ import pytest
 
 @pytest.fixture
 def env_values() -> dict[str, str]:
-    """Минимальный валидный набор переменных окружения."""
+    """Минимальный валидный набор переменных окружения.
+
+    GIGACHAT_CREDENTIALS — base64("client-id:client-secret").
+    """
     return {
         "TELEGRAM_TOKEN": "123456:TEST-TOKEN",
         "TELEGRAM_ADMIN_ID": "123456789",
-        "OPENAI_API_KEY": "sk-test-key",
-        "GIGACHAT_API_KEY": "gc-test-key",
+        "GIGACHAT_CREDENTIALS": "Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ=",
     }

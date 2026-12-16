@@ -22,23 +22,8 @@ class TestSettings:
     def test_minimal_settings(self, env_values):
         """Минимальный набор переменных проходит валидацию."""
         settings = Settings(_env_file=None, **env_values)
-        assert settings.llm_provider == "openai"
-        assert settings.embedding_provider == "gigachat"
         assert settings.rag_top_k == 5
         assert settings.rag_similarity_threshold == 0.7
-
-    def test_custom_llm_provider(self, env_values):
-        """Можно переключить на Ollama."""
-        settings = Settings(_env_file=None, **{**env_values, "LLM_PROVIDER": "ollama"})
-        assert settings.llm_provider == "ollama"
-        assert settings.ollama_model == "llama3.1"
-
-    def test_custom_embedding_provider(self, env_values):
-        """Можно переключить на локальные эмбеддинги."""
-        settings = Settings(
-            _env_file=None, **{**env_values, "EMBEDDING_PROVIDER": "local"}
-        )
-        assert settings.embedding_provider == "local"
 
     def test_missing_telegram_token_raises(self):
         """Отсутствующий TELEGRAM_TOKEN вызывает ValidationError."""
@@ -49,18 +34,31 @@ class TestSettings:
         with pytest.raises(ValidationError):
             NoEnvSettings(
                 TELEGRAM_ADMIN_ID="123",
-                OPENAI_API_KEY="sk-test",
-                GIGACHAT_API_KEY="gc-test",
+                GIGACHAT_CREDENTIALS="Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ=",
             )
 
-    def test_missing_openai_key_with_openai_provider(self):
-        """OPENAI_API_KEY обязателен при llm_provider=openai."""
+    def test_missing_credentials_raises(self, env_values):
+        """GIGACHAT_CREDENTIALS обязателен."""
+        values = dict(env_values)
+        values.pop("GIGACHAT_CREDENTIALS")
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **values)
+
+    def test_invalid_credentials_not_base64_raises(self, env_values):
+        """GIGACHAT_CREDENTIALS должен быть валидным base64."""
         with pytest.raises(ValidationError):
             Settings(
                 _env_file=None,
-                TELEGRAM_TOKEN="123:ABC",
-                TELEGRAM_ADMIN_ID="123",
-                GIGACHAT_API_KEY="gc-test",
+                **{**env_values, "GIGACHAT_CREDENTIALS": "not-base64!!!"},
+            )
+
+    def test_credentials_without_colon_raises(self, env_values):
+        """Декодированные credentials должны содержать ':'."""
+        raw = "Y2xpZW50LWlkLXNlY3JldA=="  # base64("client-id-secret")
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                **{**env_values, "GIGACHAT_CREDENTIALS": raw},
             )
 
     def test_admin_id_as_string(self, env_values):
@@ -95,6 +93,12 @@ class TestSettings:
         assert settings.chroma_port == 8000
         assert settings.upload_dir == Path("./data/uploads")
         assert settings.gigachat_verify_ssl is True
+        assert settings.gigachat_scope == "GIGACHAT_API_PERS"
+        assert settings.gigachat_llm_model == "GigaChat"
+        assert settings.gigachat_embedding_model == "Embeddings"
+        assert settings.gigachat_timeout == 60.0
+        assert settings.cb_failure_threshold == 3
+        assert settings.cb_recovery_timeout == 600.0
         assert settings.vector_backend == "local"
         assert settings.vector_store_path == Path("./data/local_vectors.json")
 

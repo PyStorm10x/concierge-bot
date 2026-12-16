@@ -32,7 +32,7 @@ ADR (Architecture Decision Record) — короткий документ об о
 | --- | --- | --- |
 | [0001](0001-rag-instead-of-finetuning.md) | RAG вместо дообучения (fine-tuning) модели | Accepted |
 | [0002](0002-vector-store-abstraction.md) | Абстракция векторного хранилища (Protocol) + локальный бэкенд | Accepted |
-| [0003](0003-llm-provider-abstraction.md) | Абстракция LLM-провайдера (OpenAI / Ollama) | Accepted |
+| [0003](0003-gigachat-only.md) | GigaChat — единственный провайдер LLM и эмбеддингов | Accepted |
 | [0004](0004-circuit-breaker-for-llm.md) | Circuit breaker для LLM | Accepted |
 | [0005](0005-redis-fail-open-with-circuit.md) | Redis fail-open + предохранитель `_RedisGate` | Accepted |
 | [0006](0006-telegram-long-polling.md) | Telegram long polling вместо webhook | Accepted |

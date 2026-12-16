@@ -1,7 +1,7 @@
 """Protocol для LLM-клиентов и circuit breaker.
 
 Обеспечивает:
-- Единственный интерфейс для OpenAI и Ollama
+- Единственный интерфейс для LLM-клиента
 - Circuit breaker для graceful degradation при недоступности API
 - Fallback на детерминированный ответ при галлюцинациях
 """

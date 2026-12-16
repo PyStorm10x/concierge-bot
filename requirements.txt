@@ -10,7 +10,6 @@ pydantic-settings>=2.4,<3
 tenacity>=9,<10
 
 # RAG
-fastembed>=0.4,<1
 pypdf>=4.0,<5
 beautifulsoup4>=4.12,<5
 

@@ -1,12 +1,12 @@
 """Конфигурация приложения на основе переменных окружения.
 
-Поддерживает переключение между:
-- LLM: OpenAI / Ollama
-- Embeddings: GigaChat / local (sentence-transformers)
+GigaChat — единственный провайдер LLM и эмбеддингов.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -15,8 +15,6 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Константы для валидации
-LLM_PROVIDERS = ("openai", "ollama")
-EMBEDDING_PROVIDERS = ("gigachat", "local")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
@@ -39,38 +37,22 @@ class Settings(BaseSettings):
         description="Telegram ID администратора для панели управления"
     )
 
-    # ── LLM ───────────────────────────────────────────────────────
-    llm_provider: Literal["openai", "ollama"] = "openai"
-
-    # OpenAI
-    openai_api_key: SecretStr | None = None
-    openai_model: str = "gpt-4o-mini"
-    openai_base_url: str | None = None  # Для совместимых прокси
-
-    # Ollama
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.1"
-    ollama_timeout: float = Field(default=60.0, gt=0, le=300)
-    # Thinking-модели (qwen3 и др.) тратят лимит токенов на «размышления»
-    # и могут вернуть пустой ответ. Для бота поддержки thinking отключён.
-    ollama_think: bool = False
+    # ── GigaChat (единственный провайдер LLM и эмбеддингов) ───────
+    # base64(client_id:secret) — копируется из личного кабинета GigaChat.
+    gigachat_credentials: SecretStr
+    gigachat_scope: str = "GIGACHAT_API_PERS"
+    gigachat_auth_url: str = (
+        "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+    )
+    gigachat_api_url: str = "https://gigachat.devices.sberbank.ru/api/v1"
+    gigachat_llm_model: str = "GigaChat"
+    gigachat_embedding_model: str = "Embeddings"
+    gigachat_verify_ssl: bool = True
+    gigachat_timeout: float = Field(default=60.0, gt=0, le=300)
 
     # Circuit breaker
     cb_failure_threshold: int = Field(default=3, ge=1)
     cb_recovery_timeout: float = Field(default=600.0, gt=0)  # 10 минут
-
-    # ── Embeddings ────────────────────────────────────────────────
-    embedding_provider: Literal["gigachat", "local"] = "gigachat"
-
-    # GigaChat
-    gigachat_api_key: SecretStr | None = None
-    gigachat_model: str = "Embeddings"
-    gigachat_verify_ssl: bool = True
-
-    # Local embeddings
-    local_embedding_model: str = (
-        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-    )
 
     # ── Vector DB ─────────────────────────────────────────────────
     # Если chroma_host задан — используется ChromaDB по HTTP (сервис в compose),
@@ -136,18 +118,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_provider_keys(self) -> Settings:
-        """Проверяет, что API-ключи установлены для выбранного провайдера."""
-        if self.llm_provider == "openai" and (
-            self.openai_api_key is None
-            or not self.openai_api_key.get_secret_value().strip()
-        ):
-            raise ValueError("LLM_PROVIDER=openai, но OPENAI_API_KEY не установлен")
-        if self.embedding_provider == "gigachat" and (
-            self.gigachat_api_key is None
-            or not self.gigachat_api_key.get_secret_value().strip()
-        ):
+        """Проверяет формат GIGACHAT_CREDENTIALS: base64(client_id:secret)."""
+        raw = self.gigachat_credentials.get_secret_value().strip()
+        try:
+            decoded = base64.b64decode(raw, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
             raise ValueError(
-                "EMBEDDING_PROVIDER=gigachat, но GIGACHAT_API_KEY не установлен"
+                "GIGACHAT_CREDENTIALS must be base64(client_id:secret)"
+            ) from exc
+        if ":" not in decoded:
+            raise ValueError(
+                "GIGACHAT_CREDENTIALS must be base64(client_id:secret)"
             )
         return self
 
