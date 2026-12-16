@@ -27,6 +27,8 @@ RATE_LIMIT_MESSAGE = (
     "Слишком много запросов. Пожалуйста, подождите минуту и попробуйте снова."
 )
 
+GLOBAL_RATE_LIMIT_MESSAGE = "Сервис временно перегружен. Попробуйте через минуту."
+
 
 @router.message(CommandStart())
 async def cmd_start(message: Message, ctx: BotContext) -> None:
@@ -51,6 +53,10 @@ async def handle_question(message: Message, ctx: BotContext, bot: Bot) -> None:
 
     if not await ctx.rate_limiter.is_allowed(user_id):
         await message.answer(RATE_LIMIT_MESSAGE)
+        return
+
+    if not await ctx.global_limiter.check_global():
+        await message.answer(GLOBAL_RATE_LIMIT_MESSAGE)
         return
 
     question = (message.text or "").strip()

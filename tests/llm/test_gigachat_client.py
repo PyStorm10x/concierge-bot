@@ -13,6 +13,7 @@ from concierge_bot.app.exceptions import (
     CircuitOpenError,
     GigaChatAuthError,
     LlmConnectionError,
+    LlmRateLimitError,
 )
 from concierge_bot.llm.gigachat_auth import GigaChatAuth
 from concierge_bot.llm.gigachat_client import GigaChatClient
@@ -225,6 +226,39 @@ class TestGigaChatClient:
         client = _make_client(handler)
         with pytest.raises(LlmConnectionError):
             await client.generate("Вопрос")
+
+    @pytest.mark.asyncio
+    async def test_retries_on_5xx_then_succeeds(self):
+        chat_calls = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal chat_calls
+            if request.url.path.endswith("/oauth"):
+                return httpx.Response(200, json=_token_payload())
+            chat_calls += 1
+            if chat_calls == 1:
+                return httpx.Response(503, json={"message": "temporary"})
+            return httpx.Response(200, json=_chat_payload("ok"))
+
+        client = _make_client(handler)
+        assert await client.generate("Вопрос") == "ok"
+        assert chat_calls == 2
+
+    @pytest.mark.asyncio
+    async def test_429_not_retried(self):
+        chat_calls = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal chat_calls
+            if request.url.path.endswith("/oauth"):
+                return httpx.Response(200, json=_token_payload())
+            chat_calls += 1
+            return httpx.Response(429, json={"message": "too many"})
+
+        client = _make_client(handler)
+        with pytest.raises(LlmRateLimitError):
+            await client.generate("Вопрос")
+        assert chat_calls == 1
 
     @pytest.mark.asyncio
     async def test_circuit_breaker_opens_after_failures(self):

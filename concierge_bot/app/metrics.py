@@ -27,6 +27,11 @@ LLM_ERRORS_TOTAL = Counter(
     "LLM errors",
     ["error_type"],
 )
+LLM_RETRIES_TOTAL = Counter(
+    "concierge_llm_retries_total",
+    "LLM request retries",
+    ["reason"],  # connection | 5xx
+)
 INDEXED_DOCUMENTS = Gauge(
     "concierge_documents_indexed",
     "Documents in vector DB",

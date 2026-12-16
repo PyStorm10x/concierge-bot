@@ -11,6 +11,13 @@ import time
 from typing import Any, cast
 
 import httpx
+from tenacity import (
+    RetryCallState,
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
 from concierge_bot.app.exceptions import (
     CircuitOpenError,
@@ -19,6 +26,7 @@ from concierge_bot.app.exceptions import (
     LlmRateLimitError,
     LlmResponseError,
 )
+from concierge_bot.app.metrics import LLM_RETRIES_TOTAL
 from concierge_bot.llm.base import CircuitBreaker, LlmClient
 from concierge_bot.llm.gigachat_auth import GigaChatAuth
 from concierge_bot.rag.prompt import SYSTEM_PROMPT
@@ -27,6 +35,16 @@ logger = logging.getLogger(__name__)
 
 # Кэш результата проверки доступности (GET /models), секунды.
 _AVAILABILITY_CACHE_TTL = 60.0
+
+
+class _TokenExpired(Exception):
+    """Внутренний маркер: 401 от GigaChat, требуется обновить токен."""
+
+
+def _on_retry(state: RetryCallState) -> None:
+    """Callback tenacity: логирует и учитывает повтор запроса."""
+    LLM_RETRIES_TOTAL.labels(reason="connection").inc()
+    logger.warning("Повтор запроса к GigaChat (попытка %d)", state.attempt_number)
 
 
 class GigaChatClient(LlmClient):
@@ -116,53 +134,74 @@ class GigaChatClient(LlmClient):
                 f"Не удалось получить ответ GigaChat: {exc}"
             ) from exc
 
-    async def _post_chat(self, token: str, payload: dict[str, Any]) -> httpx.Response:
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential_jitter(initial=1, max=10, jitter=1),
+        retry=retry_if_exception_type(LlmConnectionError),
+        reraise=True,
+        before_sleep=_on_retry,
+    )
+    async def _request_with_retry(
+        self, method: str, path: str, **kwargs: Any
+    ) -> httpx.Response:
+        """HTTP-запрос с retry на connection errors и 5xx.
+
+        Не ретраит 401 (обновление токена — отдельная логика) и 429/4xx.
+        """
         client = self._get_client()
-        return await client.post(
-            f"{self._api_url}/chat/completions",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
-            json=payload,
-        )
-
-    async def _request_chat(self, payload: dict[str, Any]) -> str:
-        """Выполняет запрос к chat/completions с обновлением токена на 401."""
         try:
-            token = await self._auth.get_token()
-            response = await self._post_chat(token, payload)
-        except GigaChatAuthError as exc:
-            raise LlmConnectionError(str(exc)) from exc
+            response = await client.request(method, f"{self._api_url}{path}", **kwargs)
         except httpx.HTTPError as exc:
-            raise LlmConnectionError(f"GigaChat API недоступен: {exc}") from exc
+            raise LlmConnectionError(f"GigaChat HTTP error: {exc}") from exc
 
-        if response.status_code == 401:
-            self._auth.invalidate()
-            try:
-                token = await self._auth.get_token(force_refresh=True)
-                response = await self._post_chat(token, payload)
-            except GigaChatAuthError as exc:
-                raise LlmConnectionError(str(exc)) from exc
-            except httpx.HTTPError as exc:
-                raise LlmConnectionError(f"GigaChat API недоступен: {exc}") from exc
-            if response.status_code == 401:
-                raise LlmConnectionError("GigaChat API: 401 после обновления токена")
-
-        return self._handle_chat_response(response)
-
-    @staticmethod
-    def _handle_chat_response(response: httpx.Response) -> str:
         status = response.status_code
+        if status == 401:
+            raise _TokenExpired
         if status == 429:
-            raise LlmRateLimitError("GigaChat API вернул HTTP 429 (rate limit)")
+            raise LlmRateLimitError(
+                f"GigaChat API вернул HTTP 429 (rate limit): {response.text[:200]}"
+            )
         if status >= 500:
-            raise LlmConnectionError(f"GigaChat API вернул HTTP {status}")
-        if status != 200:
+            raise LlmConnectionError(
+                f"GigaChat API вернул HTTP {status}: {response.text[:200]}"
+            )
+        if 400 <= status < 500:
             raise LlmResponseError(
                 f"GigaChat API вернул HTTP {status}: {response.text[:200]}"
             )
+        return response
+
+    async def _request_chat(self, payload: dict[str, Any]) -> str:
+        """Выполняет запрос к chat/completions с обновлением токена на 401."""
+        for attempt in range(2):
+            try:
+                token = await self._auth.get_token()
+            except GigaChatAuthError as exc:
+                raise LlmConnectionError(str(exc)) from exc
+
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            }
+            try:
+                response = await self._request_with_retry(
+                    "POST", "/chat/completions", headers=headers, json=payload
+                )
+            except _TokenExpired:
+                if attempt == 1:
+                    raise LlmConnectionError(
+                        "GigaChat API: 401 после обновления токена"
+                    ) from None
+                self._auth.invalidate()
+                continue
+
+            return self._parse_chat_response(response)
+
+        raise LlmConnectionError("GigaChat API: не удалось авторизоваться")
+
+    @staticmethod
+    def _parse_chat_response(response: httpx.Response) -> str:
         try:
             data: dict[str, Any] = response.json()
         except ValueError as exc:

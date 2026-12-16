@@ -98,6 +98,7 @@ class Settings(BaseSettings):
     # ── Rate limiting ─────────────────────────────────────────────
     rate_limit_requests: int = Field(default=10, ge=1)
     rate_limit_window: int = Field(default=60, ge=10)  # секунд
+    global_rate_limit_per_minute: int = Field(default=120, ge=1)
 
     @field_validator("telegram_admin_id", mode="before")
     @classmethod

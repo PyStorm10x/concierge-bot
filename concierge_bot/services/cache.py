@@ -170,6 +170,9 @@ class AnswerCache:
         await asyncio.to_thread(redis.ping)
 
 
+_GLOBAL_KEY = "__global_rate_limit__"
+
+
 class RateLimiter:
     """Sliding window rate limiter через Redis.
 
@@ -242,6 +245,10 @@ class RateLimiter:
     def is_degraded(self) -> bool:
         """True, если Redis временно недоступен (fail-open режим)."""
         return self._gate.is_degraded()
+
+    async def check_global(self) -> bool:
+        """Проверка глобального лимита (общий ключ)."""
+        return await self.is_allowed(_GLOBAL_KEY)
 
     async def reset(self, user_id: str) -> None:
         """Сбрасывает счётчик пользователя."""

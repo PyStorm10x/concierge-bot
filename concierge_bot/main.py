@@ -64,6 +64,8 @@ def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
         api_url=settings.gigachat_api_url,
         model=settings.gigachat_embedding_model,
         verify_ssl=settings.gigachat_verify_ssl,
+        cb_threshold=settings.cb_failure_threshold,
+        cb_recovery=settings.cb_recovery_timeout,
     )
 
     vector_store = create_vector_store(settings, embedding_provider)
@@ -77,6 +79,11 @@ def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
         settings.redis_url,
         max_requests=settings.rate_limit_requests,
         window_seconds=settings.rate_limit_window,
+    )
+    global_limiter = RateLimiter(
+        settings.redis_url,
+        max_requests=settings.global_rate_limit_per_minute,
+        window_seconds=60,
     )
     database = Database(settings.database_url)
     indexing = IndexingService(
@@ -106,6 +113,7 @@ def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
         indexing=indexing,
         stats=stats,
         rate_limiter=rate_limiter,
+        global_limiter=global_limiter,
         cache=answer_cache,
         database=database,
         embedding_provider=embedding_provider,

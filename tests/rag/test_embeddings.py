@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 
 import httpx
 import pytest
 
-from concierge_bot.app.exceptions import EmbeddingProviderError
+from concierge_bot.app.exceptions import CircuitOpenError, EmbeddingProviderError
 from concierge_bot.rag.embeddings import GigaChatEmbeddingProvider
 
 CREDENTIALS = "Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ="
@@ -23,12 +24,16 @@ def _token_payload(value: str = "token-1") -> dict:
     }
 
 
-def _make_provider(handler) -> GigaChatEmbeddingProvider:
+def _make_provider(
+    handler, *, cb_threshold: int = 3, cb_recovery: float = 600.0
+) -> GigaChatEmbeddingProvider:
     provider = GigaChatEmbeddingProvider(
         credentials=CREDENTIALS,
         auth_url=AUTH_URL,
         api_url=API_URL,
         model="Embeddings",
+        cb_threshold=cb_threshold,
+        cb_recovery=cb_recovery,
     )
     http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     provider._client = http_client
@@ -123,3 +128,29 @@ class TestGigaChatEmbeddingProvider:
         provider = _make_provider(handler)
         with pytest.raises(EmbeddingProviderError):
             await provider.embed(["раз", "два"])
+
+    @pytest.mark.asyncio
+    async def test_circuit_breaker_opens_and_recovers(self):
+        state = {"fail": True}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/oauth"):
+                return httpx.Response(200, json=_token_payload())
+            if state["fail"]:
+                return httpx.Response(500, json={"message": "boom"})
+            return httpx.Response(
+                200, json={"data": [{"index": 0, "embedding": [1.0]}]}
+            )
+
+        provider = _make_provider(handler, cb_threshold=2, cb_recovery=0.05)
+
+        with pytest.raises(EmbeddingProviderError):
+            await provider.embed(["раз"])
+        with pytest.raises(EmbeddingProviderError):
+            await provider.embed(["два"])
+        with pytest.raises(CircuitOpenError):
+            await provider.embed(["три"])
+
+        state["fail"] = False
+        await asyncio.sleep(0.1)
+        assert await provider.embed(["четыре"]) == [[1.0]]

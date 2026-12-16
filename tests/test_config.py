@@ -88,6 +88,7 @@ class TestSettings:
         assert settings.answer_cache_ttl == 3600
         assert settings.rate_limit_requests == 10
         assert settings.rate_limit_window == 60
+        assert settings.global_rate_limit_per_minute == 120
         assert settings.log_json is True
         assert settings.chroma_host is None
         assert settings.chroma_port == 8000

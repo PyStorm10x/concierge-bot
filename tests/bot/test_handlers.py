@@ -12,11 +12,17 @@ from concierge_bot.bot.filters import IsAdmin
 from concierge_bot.services.conversation import AnswerResult
 
 
-def _make_ctx(rate_allowed: bool = True, result: AnswerResult | None = None):
+def _make_ctx(
+    rate_allowed: bool = True,
+    result: AnswerResult | None = None,
+    global_allowed: bool = True,
+):
     ctx = MagicMock()
     ctx.settings = SimpleNamespace(telegram_admin_id=123456789)
     ctx.rate_limiter = MagicMock()
     ctx.rate_limiter.is_allowed = AsyncMock(return_value=rate_allowed)
+    ctx.global_limiter = MagicMock()
+    ctx.global_limiter.check_global = AsyncMock(return_value=global_allowed)
     ctx.conversation = MagicMock()
     ctx.conversation.process = AsyncMock(return_value=result)
     return ctx
@@ -48,6 +54,18 @@ class TestUserHandlers:
         await handlers.handle_question(message, ctx, bot)
 
         message.answer.assert_awaited_once()
+        ctx.conversation.process.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_global_rate_limited(self):
+        ctx = _make_ctx(global_allowed=False)
+        message = _make_message()
+        bot = _make_bot()
+
+        await handlers.handle_question(message, ctx, bot)
+
+        message.answer.assert_awaited_once()
+        assert "перегружен" in message.answer.call_args[0][0]
         ctx.conversation.process.assert_not_awaited()
 
     @pytest.mark.asyncio

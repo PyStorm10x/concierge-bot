@@ -7,7 +7,7 @@ GigaChat — единственный провайдер эмбеддингов.
 from __future__ import annotations
 
 import logging
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import httpx
 
@@ -15,6 +15,7 @@ from concierge_bot.app.exceptions import (
     EmbeddingProviderError,
     GigaChatAuthError,
 )
+from concierge_bot.llm.base import CircuitBreaker
 from concierge_bot.llm.gigachat_auth import GigaChatAuth
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,8 @@ class GigaChatEmbeddingProvider:
         model: str = "Embeddings",
         verify_ssl: bool = True,
         timeout: float = 30.0,
+        cb_threshold: int = 3,
+        cb_recovery: float = 600.0,
     ) -> None:
         self._api_url = api_url.rstrip("/")
         self._model = model
@@ -74,6 +77,11 @@ class GigaChatEmbeddingProvider:
             auth_url=auth_url,
             timeout=timeout,
             verify_ssl=verify_ssl,
+        )
+        self._breaker = CircuitBreaker(
+            failure_threshold=cb_threshold,
+            recovery_timeout=cb_recovery,
+            name="gigachat-embeddings",
         )
         self._client: httpx.AsyncClient | None = None
 
@@ -118,10 +126,14 @@ class GigaChatEmbeddingProvider:
         return vectors
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        """Получает эмбеддинги через GigaChat API (с обновлением токена)."""
+        """Получает эмбеддинги через GigaChat API (через circuit breaker)."""
         if not texts:
             return []
+        result = await self._breaker.call(self._embed_inner, texts)
+        return cast(list[list[float]], result)
 
+    async def _embed_inner(self, texts: list[str]) -> list[list[float]]:
+        """Внутренняя логика получения эмбеддингов (с обновлением токена)."""
         try:
             token = await self._auth.get_token()
             response = await self._post_embeddings(token, texts)

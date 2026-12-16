@@ -23,6 +23,7 @@ class BotContext:
     indexing: IndexingService
     stats: StatsService
     rate_limiter: RateLimiter
+    global_limiter: RateLimiter
     cache: AnswerCache
     database: Database
     embedding_provider: EmbeddingProvider

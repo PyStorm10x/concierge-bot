@@ -134,3 +134,25 @@ class TestRateLimiter:
 
         monkeypatch.setattr(limiter, "_get_redis", boom)
         assert await limiter.is_allowed("u1") is True
+
+    @pytest.mark.asyncio
+    async def test_global_rate_limit_allows_until_threshold(self, monkeypatch):
+        limiter = RateLimiter("redis://localhost/0", max_requests=3, window_seconds=60)
+        fake = FakeRedis()
+        monkeypatch.setattr(limiter, "_get_redis", lambda: fake)
+
+        assert await limiter.check_global() is True
+        assert await limiter.check_global() is True
+        assert await limiter.check_global() is True
+        assert await limiter.check_global() is False
+
+    @pytest.mark.asyncio
+    async def test_global_key_isolated_from_user_keys(self, monkeypatch):
+        limiter = RateLimiter("redis://localhost/0", max_requests=1, window_seconds=60)
+        fake = FakeRedis()
+        monkeypatch.setattr(limiter, "_get_redis", lambda: fake)
+
+        assert await limiter.check_global() is True
+        assert await limiter.check_global() is False
+        # Пользовательский ключ не затронут глобальным лимитом.
+        assert await limiter.is_allowed("12345") is True

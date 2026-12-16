@@ -31,9 +31,7 @@ def build_health_app(ctx: BotContext) -> FastAPI:
         except Exception:
             checks["redis"] = "fail"
         try:
-            checks["gigachat"] = (
-                "ok" if await ctx.llm.is_available() else "fail"
-            )
+            checks["gigachat"] = "ok" if await ctx.llm.is_available() else "fail"
         except Exception:
             checks["gigachat"] = "fail"
         ready = all(v == "ok" for v in checks.values())
