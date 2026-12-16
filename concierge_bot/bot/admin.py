@@ -78,14 +78,34 @@ async def cmd_documents(message: Message, ctx: BotContext) -> None:
 @router.message(Command("clearcache"))
 async def cmd_clearcache(message: Message, ctx: BotContext) -> None:
     """Очистка кэша ответов."""
-    removed = await ctx.stats.clear_cache()
+    admin_id = message.from_user.id if message.from_user else 0
+    try:
+        removed = await ctx.stats.clear_cache()
+    except Exception as exc:
+        await ctx.database.log_audit(
+            admin_id, "clearcache", f"{type(exc).__name__}: {exc}"[:1000], "error"
+        )
+        logger.exception("clearcache failed: %s", exc)
+        await message.answer("❌ Ошибка при очистке кэша. Детали в логах.")
+        return
+    await ctx.database.log_audit(admin_id, "clearcache", "", "ok")
     await message.answer(f"🧹 Кэш очищен. Удалено записей: {removed}")
 
 
 @router.message(Command("reset"))
 async def cmd_reset(message: Message, ctx: BotContext) -> None:
     """Полная очистка базы знаний, истории запросов и кэша."""
-    result = await ctx.stats.reset_all()
+    admin_id = message.from_user.id if message.from_user else 0
+    try:
+        result = await ctx.stats.reset_all()
+    except Exception as exc:
+        await ctx.database.log_audit(
+            admin_id, "reset", f"{type(exc).__name__}: {exc}"[:1000], "error"
+        )
+        logger.exception("reset failed: %s", exc)
+        await message.answer("❌ Ошибка при очистке. Детали в логах.")
+        return
+    await ctx.database.log_audit(admin_id, "reset", "", "ok")
     db = result.get("db", {})
     await message.answer(
         "🧹 Очистка завершена:\n"
@@ -99,6 +119,7 @@ async def cmd_reset(message: Message, ctx: BotContext) -> None:
 @router.message(Command("index"))
 async def cmd_index(message: Message, ctx: BotContext) -> None:
     """Индексация источника: /index <url|путь>."""
+    admin_id = message.from_user.id if message.from_user else 0
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2 or not parts[1].strip():
         await message.answer("Использование: /index <url|путь>")
@@ -108,9 +129,13 @@ async def cmd_index(message: Message, ctx: BotContext) -> None:
     try:
         result = await ctx.indexing.index_source(source)
     except Exception as exc:
+        await ctx.database.log_audit(
+            admin_id, "index", f"{source}: {type(exc).__name__}: {exc}"[:1000], "error"
+        )
         logger.exception("Ошибка индексации %s: %s", source, exc)
         await message.answer("❌ Не удалось проиндексировать. Детали в логах.")
         return
+    await ctx.database.log_audit(admin_id, "index", source, "ok")
     await ctx.database.upsert_document(
         result.source, result.doc_type, result.chunks_indexed
     )
@@ -122,12 +147,14 @@ async def cmd_index(message: Message, ctx: BotContext) -> None:
 @router.message(Command("reindex"))
 async def cmd_reindex(message: Message, ctx: BotContext) -> None:
     """Переиндексация всех документов, известных БД."""
+    admin_id = message.from_user.id if message.from_user else 0
     documents = await ctx.database.list_documents()
     if not documents:
         await message.answer("Нет документов для переиндексации.")
         return
     await message.answer(f"⏳ Переиндексирую {len(documents)} документ(ов)...")
     ok, failed = 0, 0
+    errors: list[str] = []
     for doc in documents:
         try:
             result = await ctx.indexing.index_source(doc["source"], replace=True)
@@ -137,13 +164,22 @@ async def cmd_reindex(message: Message, ctx: BotContext) -> None:
             ok += 1
         except Exception as exc:
             logger.warning("Не удалось переиндексировать %s: %s", doc["source"], exc)
+            errors.append(f"{doc['source']}: {type(exc).__name__}")
             failed += 1
+    audit_result = "ok" if failed == 0 else "error"
+    await ctx.database.log_audit(
+        admin_id,
+        "reindex",
+        f"ok={ok}, failed={failed}; " + "; ".join(errors)[:1000],
+        audit_result,
+    )
     await message.answer(f"✅ Переиндексация завершена: ok={ok}, ошибок={failed}")
 
 
 @router.message(F.document)
 async def handle_document(message: Message, ctx: BotContext, bot: Bot) -> None:
     """Загрузка и индексация файла (.txt/.md/.pdf)."""
+    admin_id = message.from_user.id if message.from_user else 0
     document = message.document
     if document is None or document.file_name is None:
         return
@@ -165,6 +201,12 @@ async def handle_document(message: Message, ctx: BotContext, bot: Bot) -> None:
     try:
         await bot.download(document, destination=destination)
     except Exception as exc:
+        await ctx.database.log_audit(
+            admin_id,
+            "upload",
+            f"{destination.name}: {type(exc).__name__}"[:1000],
+            "error",
+        )
         logger.exception("Ошибка скачивания файла: %s", exc)
         await message.answer("❌ Не удалось скачать файл. Детали в логах.")
         return
@@ -173,10 +215,17 @@ async def handle_document(message: Message, ctx: BotContext, bot: Bot) -> None:
     try:
         result = await ctx.indexing.index_source(str(destination))
     except Exception as exc:
+        await ctx.database.log_audit(
+            admin_id,
+            "upload",
+            f"{destination.name}: {type(exc).__name__}: {exc}"[:1000],
+            "error",
+        )
         logger.exception("Ошибка индексации файла: %s", exc)
         await message.answer("❌ Не удалось проиндексировать. Детали в логах.")
         return
 
+    await ctx.database.log_audit(admin_id, "upload", destination.name, "ok")
     await ctx.database.upsert_document(
         result.source, result.doc_type, result.chunks_indexed
     )

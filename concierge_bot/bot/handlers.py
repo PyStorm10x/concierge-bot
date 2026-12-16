@@ -55,12 +55,19 @@ async def handle_question(message: Message, ctx: BotContext, bot: Bot) -> None:
         await message.answer(RATE_LIMIT_MESSAGE)
         return
 
-    if not await ctx.global_limiter.check_global():
-        await message.answer(GLOBAL_RATE_LIMIT_MESSAGE)
-        return
-
     question = (message.text or "").strip()
     if not question:
+        return
+
+    if len(question) > ctx.settings.max_question_length:
+        await message.answer(
+            f"Вопрос слишком длинный (макс {ctx.settings.max_question_length} "
+            f"символов). Пожалуйста, сократите."
+        )
+        return
+
+    if not await ctx.global_limiter.check_global():
+        await message.answer(GLOBAL_RATE_LIMIT_MESSAGE)
         return
 
     new_correlation_id()

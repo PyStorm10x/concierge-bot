@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from concierge_bot.storage.models import Base, DocumentMeta, QueryLog
+from concierge_bot.storage.models import AuditLog, Base, DocumentMeta, QueryLog
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,39 @@ class Database:
         factory = self._ensure_engine()
         async with factory() as session:
             await session.execute(text("SELECT 1"))
+
+    async def log_audit(
+        self,
+        admin_id: int,
+        action: str,
+        details: str = "",
+        result: str = "ok",
+    ) -> None:
+        """Fail-safe запись в audit_log. Никогда не бросает исключение."""
+        try:
+            factory = self._ensure_engine()
+            async with factory() as session:
+                session.add(
+                    AuditLog(
+                        admin_id=admin_id,
+                        action=action,
+                        details=details[:1000],
+                        result=result,
+                    )
+                )
+                await session.commit()
+        except Exception as exc:
+            logger.warning("audit_log write failed: %s", exc)
+
+    async def purge_old_queries(self, days: int) -> int:
+        """Удаляет query_log старше ``days`` дней. Возвращает число строк."""
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        factory = self._ensure_engine()
+        async with factory() as session:
+            stmt = delete(QueryLog).where(QueryLog.created_at < cutoff)
+            result = await session.execute(stmt)
+            await session.commit()
+            return int(result.rowcount or 0)
 
     async def dispose(self) -> None:
         """Закрывает пул соединений."""

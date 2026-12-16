@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     rate_limit_requests: int = Field(default=10, ge=1)
     rate_limit_window: int = Field(default=60, ge=10)  # секунд
     global_rate_limit_per_minute: int = Field(default=120, ge=1)
+    max_question_length: int = Field(default=2000, ge=50, le=10000)
+
+    # ── PII retention ─────────────────────────────────────────────
+    pii_retention_days: int = Field(default=90, ge=1, le=3650)
 
     @field_validator("telegram_admin_id", mode="before")
     @classmethod

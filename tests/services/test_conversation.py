@@ -178,6 +178,35 @@ class TestConversationService:
         assert stats["fallback_rate"] == 0.0
 
     @pytest.mark.asyncio
+    async def test_retrieval_circuit_open_falls_back(self):
+        """CircuitOpenError при retrieve → fallback оператору, а не исключение."""
+        from concierge_bot.app.exceptions import CircuitOpenError
+
+        service, llm, retriever, _cache, database = _make_service()
+        retriever.retrieve = AsyncMock(side_effect=CircuitOpenError("open"))
+        result = await service.process("u1", "вопрос")
+
+        assert result.answer_source == "operator"
+        assert result.fallback is True
+        assert result.has_context is False
+        llm.generate.assert_not_awaited()
+        assert database.log_query.await_args.kwargs["fallback"] is True
+
+    @pytest.mark.asyncio
+    async def test_retrieval_embedding_error_falls_back(self):
+        """EmbeddingError при retrieve → fallback оператору."""
+        from concierge_bot.app.exceptions import EmbeddingProviderError
+
+        service, llm, retriever, _cache, database = _make_service()
+        retriever.retrieve = AsyncMock(side_effect=EmbeddingProviderError("down"))
+        result = await service.process("u1", "вопрос")
+
+        assert result.answer_source == "operator"
+        assert result.fallback is True
+        llm.generate.assert_not_awaited()
+        assert database.log_query.await_args.kwargs["fallback"] is True
+
+    @pytest.mark.asyncio
     async def test_works_without_cache_and_database(self):
         llm = MagicMock()
         llm.generate = AsyncMock(return_value="ok")

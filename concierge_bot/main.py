@@ -182,6 +182,14 @@ async def _run_reset(ctx: BotContext, *, clear_cache: bool, assume_yes: bool) ->
     return 0
 
 
+async def _run_purge(ctx: BotContext) -> int:
+    """Удаляет query_log старше PII_RETENTION_DAYS."""
+    days = ctx.settings.pii_retention_days
+    count = await ctx.database.purge_old_queries(days)
+    print(f"✅ Удалено записей старше {days} дн.: {count}")
+    return 0
+
+
 async def _amain(args: argparse.Namespace) -> int:
     settings = build_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
@@ -211,6 +219,8 @@ async def _amain(args: argparse.Namespace) -> int:
                 clear_cache=not args.keep_cache,
                 assume_yes=args.yes,
             )
+        if args.command == "purge":
+            return await _run_purge(ctx)
         await run_bot(ctx)
         return 0
     finally:
@@ -238,6 +248,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     reset_parser.add_argument(
         "--keep-cache", action="store_true", help="не очищать кэш ответов"
     )
+
+    sub.add_parser("purge", help="удалить query_log старше PII_RETENTION_DAYS")
 
     args = parser.parse_args(argv)
     if args.command is None:

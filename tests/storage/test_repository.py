@@ -69,6 +69,60 @@ class TestDatabase:
         await db.dispose()
 
     @pytest.mark.asyncio
+    async def test_log_audit_writes_row(self, database):
+        await database.log_audit(123456789012, "reset", "details", "ok")
+
+        from sqlalchemy import select
+
+        from concierge_bot.storage.models import AuditLog
+
+        factory = database._ensure_engine()
+        async with factory() as session:
+            rows = (await session.execute(select(AuditLog))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].admin_id == 123456789012
+        assert rows[0].action == "reset"
+        assert rows[0].result == "ok"
+
+    @pytest.mark.asyncio
+    async def test_log_audit_is_fail_safe(self, database):
+        """Ошибка записи в audit_log не бросает исключение."""
+        database._ensure_engine = lambda: (_ for _ in ()).throw(RuntimeError("db down"))
+        await database.log_audit(1, "reset", "", "ok")
+
+    @pytest.mark.asyncio
+    async def test_purge_old_queries(self, database):
+        from datetime import UTC, datetime, timedelta
+
+        from sqlalchemy import select
+
+        from concierge_bot.storage.models import QueryLog
+
+        factory = database._ensure_engine()
+        async with factory() as session:
+            old = QueryLog(
+                user_id="u1",
+                question="old",
+                answer="a",
+                created_at=datetime.now(UTC) - timedelta(days=100),
+            )
+            fresh = QueryLog(
+                user_id="u2",
+                question="fresh",
+                answer="a",
+                created_at=datetime.now(UTC) - timedelta(days=1),
+            )
+            session.add_all([old, fresh])
+            await session.commit()
+
+        removed = await database.purge_old_queries(90)
+
+        assert removed == 1
+        async with factory() as session:
+            remaining = (await session.execute(select(QueryLog))).scalars().all()
+        assert [r.question for r in remaining] == ["fresh"]
+
+    @pytest.mark.asyncio
     async def test_stats_without_tables_degrades(self, tmp_path):
         """Без таблиц get_stats не падает, а возвращает нули."""
         db = Database(f"sqlite+aiosqlite:///{tmp_path / 'empty.db'}")

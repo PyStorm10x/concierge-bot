@@ -14,10 +14,11 @@ class TestPrompt:
     """Тесты формирования промпта."""
 
     def test_system_prompt_exists(self):
-        """System prompt содержит инструкции."""
+        """System prompt содержит инструкции и маркеры контекста."""
         assert "ТОЛЬКО" in SYSTEM_PROMPT
-        assert "не нашёл" in SYSTEM_PROMPT
-        assert "оператору" in SYSTEM_PROMPT
+        assert "<<<CONTEXT>>>" in SYSTEM_PROMPT
+        assert "<<<END_CONTEXT>>>" in SYSTEM_PROMPT
+        assert "Не выдумывай" in SYSTEM_PROMPT
 
     def test_build_user_message_with_context(self):
         """build_user_message добавляет контекст и вопрос."""

@@ -19,7 +19,12 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from concierge_bot.app.exceptions import LlmError
+from concierge_bot.app.exceptions import (
+    CircuitOpenError,
+    EmbeddingError,
+    LlmError,
+    VectorStoreError,
+)
 from concierge_bot.app.metrics import (
     CACHE_HITS_TOTAL,
     CACHE_MISSES_TOTAL,
@@ -140,7 +145,24 @@ class ConversationService:
                 )
 
         # 2. Ищем релевантные чанки
-        retrieval = await self._retriever.retrieve(question)
+        try:
+            retrieval = await self._retriever.retrieve(question)
+        except (CircuitOpenError, EmbeddingError, VectorStoreError) as exc:
+            logger.warning("Retrieval недоступен, fallback оператору: %s", exc)
+            answer = (
+                "Извините, база знаний временно недоступна. "
+                "Передаю ваш вопрос оператору."
+            )
+            self._stats.error()
+            await self._log(user_id, question, answer, fallback=True)
+            return AnswerResult(
+                answer=answer,
+                has_context=False,
+                from_cache=False,
+                fallback=True,
+                sources=[],
+                answer_source=SOURCE_OPERATOR,
+            )
         self._stats.query()
         max_similarity = max(
             (chunk.similarity for chunk in retrieval.chunks), default=0.0

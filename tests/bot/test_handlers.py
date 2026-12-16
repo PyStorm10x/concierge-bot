@@ -18,7 +18,9 @@ def _make_ctx(
     global_allowed: bool = True,
 ):
     ctx = MagicMock()
-    ctx.settings = SimpleNamespace(telegram_admin_id=123456789)
+    ctx.settings = SimpleNamespace(
+        telegram_admin_id=123456789, max_question_length=2000
+    )
     ctx.rate_limiter = MagicMock()
     ctx.rate_limiter.is_allowed = AsyncMock(return_value=rate_allowed)
     ctx.global_limiter = MagicMock()
@@ -55,6 +57,35 @@ class TestUserHandlers:
 
         message.answer.assert_awaited_once()
         ctx.conversation.process.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_question_too_long_rejected(self):
+        ctx = _make_ctx()
+        message = _make_message(text="а" * 2001)
+        bot = _make_bot()
+
+        await handlers.handle_question(message, ctx, bot)
+
+        message.answer.assert_awaited_once()
+        assert "слишком длинный" in message.answer.call_args[0][0]
+        ctx.conversation.process.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_question_max_length_accepted(self):
+        result = AnswerResult(
+            answer="Ответ",
+            has_context=True,
+            from_cache=False,
+            fallback=False,
+            sources=[],
+        )
+        ctx = _make_ctx(result=result)
+        message = _make_message(text="а" * 2000)
+        bot = _make_bot()
+
+        await handlers.handle_question(message, ctx, bot)
+
+        ctx.conversation.process.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_global_rate_limited(self):
@@ -139,11 +170,14 @@ class TestAdminHandlers:
         ctx = MagicMock()
         ctx.stats = MagicMock()
         ctx.stats.clear_cache = AsyncMock(return_value=5)
+        ctx.database = MagicMock()
+        ctx.database.log_audit = AsyncMock()
         message = _make_message()
 
         await admin.cmd_clearcache(message, ctx)
 
         message.answer.assert_awaited_once()
+        ctx.database.log_audit.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_reset(self):
@@ -156,12 +190,15 @@ class TestAdminHandlers:
                 "cache_removed": 3,
             }
         )
+        ctx.database = MagicMock()
+        ctx.database.log_audit = AsyncMock()
         message = _make_message()
 
         await admin.cmd_reset(message, ctx)
 
         message.answer.assert_awaited_once()
         ctx.stats.reset_all.assert_awaited_once()
+        ctx.database.log_audit.assert_awaited_once()
 
 
 class TestIsAdminFilter:
