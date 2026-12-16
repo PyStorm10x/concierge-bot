@@ -15,9 +15,18 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from concierge_bot.app.exceptions import LlmError
+from concierge_bot.app.metrics import (
+    CACHE_HITS_TOTAL,
+    CACHE_MISSES_TOTAL,
+    LLM_ERRORS_TOTAL,
+    QUESTION_LATENCY,
+    QUESTIONS_TOTAL,
+)
 from concierge_bot.llm.base import LlmClient
 from concierge_bot.rag.prompt import (
     FALLBACK_MESSAGE,
@@ -89,7 +98,24 @@ class ConversationService:
         self._stats = _Stats()
 
     async def process(self, user_id: str, question: str) -> AnswerResult:
-        """Обрабатывает вопрос пользователя.
+        """Обрабатывает вопрос пользователя (с метриками Prometheus)."""
+        t0 = time.monotonic()
+        try:
+            result = await self._process_inner(user_id, question)
+            QUESTIONS_TOTAL.labels(answer_source=result.answer_source).inc()
+            if result.from_cache:
+                CACHE_HITS_TOTAL.inc()
+            else:
+                CACHE_MISSES_TOTAL.inc()
+            return result
+        except LlmError as exc:
+            LLM_ERRORS_TOTAL.labels(error_type=type(exc).__name__).inc()
+            raise
+        finally:
+            QUESTION_LATENCY.observe(time.monotonic() - t0)
+
+    async def _process_inner(self, user_id: str, question: str) -> AnswerResult:
+        """Внутренняя логика обработки вопроса.
 
         Args:
             user_id: ID пользователя.

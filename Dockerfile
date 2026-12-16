@@ -38,6 +38,6 @@ RUN useradd --create-home --uid 10001 bot \
 USER bot
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import concierge_bot.main"]
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
 
 CMD ["python", "-m", "concierge_bot.main", "run"]

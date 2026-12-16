@@ -164,6 +164,11 @@ class AnswerCache:
         """Полная очистка кэша ответов."""
         return await self.invalidate_all()
 
+    async def ping(self) -> None:
+        """Ping Redis для /readyz. Идёт мимо gate и бросает при ошибке."""
+        redis = self._get_redis()
+        await asyncio.to_thread(redis.ping)
+
 
 class RateLimiter:
     """Sliding window rate limiter через Redis.

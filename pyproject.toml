@@ -23,6 +23,10 @@ dependencies = [
     "redis>=5.0,<6",
     # pypdf требует cryptography для PDF с AES-шифрованием.
     "cryptography>=42,<47",
+    # Observability: health endpoints и метрики
+    "fastapi>=0.110,<1",
+    "uvicorn>=0.30,<1",
+    "prometheus-client>=0.20,<1",
 ]
 
 [project.optional-dependencies]
@@ -48,6 +52,7 @@ packages = [
     "concierge_bot",
     "concierge_bot.app",
     "concierge_bot.bot",
+    "concierge_bot.health",
     "concierge_bot.llm",
     "concierge_bot.rag",
     "concierge_bot.services",

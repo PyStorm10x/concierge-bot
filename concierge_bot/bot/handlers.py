@@ -9,6 +9,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
+from concierge_bot.app.correlation import new_correlation_id
 from concierge_bot.bot.context import BotContext
 from concierge_bot.bot.formatter import FormattedAnswer, format_answer
 
@@ -55,6 +56,8 @@ async def handle_question(message: Message, ctx: BotContext, bot: Bot) -> None:
     question = (message.text or "").strip()
     if not question:
         return
+
+    new_correlation_id()
 
     try:
         result = await ctx.conversation.process(user_id, question)

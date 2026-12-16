@@ -12,7 +12,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -68,6 +68,12 @@ class Database:
         async with self._engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         logger.info("Схема БД инициализирована (create_all)")
+
+    async def ping(self) -> None:
+        """Проверка соединения с БД (для /readyz). Бросает при недоступности."""
+        factory = self._ensure_engine()
+        async with factory() as session:
+            await session.execute(text("SELECT 1"))
 
     async def dispose(self) -> None:
         """Закрывает пул соединений."""

@@ -12,6 +12,8 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from concierge_bot.app.correlation import correlation_id_var
+
 _EXTRA_FIELDS = (
     "event",
     "status",
@@ -37,6 +39,9 @@ class JsonFormatter(logging.Formatter):
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = value
+        cid = correlation_id_var.get()
+        if cid is not None:
+            payload["correlation_id"] = cid
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False, default=str)
