@@ -36,7 +36,7 @@ jobs:
       - name: Tests
         run: >
           python -m pytest
-          --cov=concierge_bot --cov-report=term-missing --cov-fail-under=60
+          --cov=concierge_bot --cov-report=term-missing --cov-fail-under=70
 
   docker:
     name: Build Docker image

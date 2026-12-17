@@ -94,9 +94,7 @@ class GigaChatClient(LlmClient):
         """Формирует пользовательское сообщение с явными разделителями контекста."""
         if not context:
             return prompt
-        return (
-            "<<<CONTEXT>>>\n" f"{context}\n" "<<<END_CONTEXT>>>\n\n" f"Вопрос: {prompt}"
-        )
+        return f"<<<CONTEXT>>>\n{context}\n<<<END_CONTEXT>>>\n\nВопрос: {prompt}"
 
     async def generate(
         self,
