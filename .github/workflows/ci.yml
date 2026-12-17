@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -38,12 +38,93 @@ jobs:
           python -m pytest
           --cov=concierge_bot --cov-report=term-missing --cov-fail-under=70
 
-  docker:
-    name: Build Docker image
-    runs-on: ubuntu-latest
+  deploy:
+    name: Build and deploy
     needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build image
-        run: docker build -t concierge-bot:ci .
+      - name: Compute image name and tag
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${IMAGE:-} ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            cd /opt/concierge-bot
+            git pull --ff-only
+            export IMAGE_TAG=${GITHUB_SHA::7}
+            docker compose -f deploy/docker-compose.yml pull
+            docker compose -f deploy/docker-compose.yml up -d --wait
+            docker compose -f deploy/docker-compose.yml ps
+
+  notify:
+    name: Telegram notification
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick deploy message
+        id: msg
+        run: |
+          PHRASES=(
+            "🧭 Concierge на посту: новый билд принят."
+            "✅ Деплой Concierge прошёл чисто."
+            "🤖 Консьерж обновлён и уже отвечает."
+            "⚡ Свежий билд Concierge на проде."
+          )
+          echo "text=${PHRASES[$((RANDOM % ${#PHRASES[@]}))]}" >> "$GITHUB_OUTPUT"
+
+      - name: Send message
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_TO }}
+          token: ${{ secrets.TELEGRAM_TOKEN }}
+          format: markdown
+          message: |
+            ${{ steps.msg.outputs.text }}
+
+            📦 Коммит: `${{ github.sha }}`
+            💬 *${{ github.event.head_commit.message }}*
+            🔗 [Лог деплоя](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+  notify-failure:
+    name: Telegram notification (failure)
+    needs: [deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send message
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_TO }}
+          token: ${{ secrets.TELEGRAM_TOKEN }}
+          message: |
+            🚨 Деплой Concierge Bot упал!
+            Коммит: ${{ github.sha }}
+            🔗 Разберись тут: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}

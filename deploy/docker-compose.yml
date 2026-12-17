@@ -1,27 +1,37 @@
-# Локальный запуск / деплой AI-ассистента поддержки одной командой:
-#   cd concierge_bot && docker compose up --build
+# Прод-деплой concierge_bot на VPS за Traefik.
+# Образ собирается в GitHub Actions (GHCR).
+# Рядом лежит .env с секретами (GIGACHAT_CREDENTIALS и т.д.) — только на сервере.
+# Запуск: docker compose -f deploy/docker-compose.yml up -d --wait
 services:
   bot:
-    build:
-      context: .
-    image: concierge-bot:latest
+    image: ghcr.io/pystorm10x/concierge-bot:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://support:support@postgres:5432/concierge_bot
+      DATABASE_URL: postgresql+asyncpg://support:${POSTGRES_PASSWORD:-support}@postgres:5432/concierge_bot
       REDIS_URL: redis://redis:6379/0
-      VECTOR_BACKEND: chroma
-      CHROMA_HOST: chroma
-      CHROMA_PORT: "8000"
+      VECTOR_BACKEND: local
+      VECTOR_DB_PATH: /app/data/local_vectors.json
       UPLOAD_DIR: /app/data/uploads
       LOG_JSON: "true"
       ANONYMIZED_TELEMETRY: "false"
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_LLM_MODEL: ${GIGACHAT_LLM_MODEL:-GigaChat}
-      GIGACHAT_EMBEDDING_MODEL: ${GIGACHAT_EMBEDDING_MODEL:-Embeddings}
-    ports:
-      - "8080:8080"
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
+      FASTEMBED_CACHE_PATH: /app/data/fastembed
+    networks:
+      - web
+      - default
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.concierge.rule=Host(`concierge.<твой-домен>.duckdns.org`)"
+      - "traefik.http.routers.concierge.entrypoints=websecure"
+      - "traefik.http.routers.concierge.tls.certresolver=letsencrypt"
+      - "traefik.http.services.concierge.loadbalancer.server.port=8080"
     healthcheck:
       test:
         - "CMD"
@@ -31,16 +41,14 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 60s
     depends_on:
       redis:
         condition: service_healthy
       postgres:
         condition: service_healthy
-      chroma:
-        condition: service_healthy
     volumes:
       - bot-data:/app/data
-    restart: unless-stopped
     stop_grace_period: 30s
 
   redis:
@@ -58,7 +66,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: support
-      POSTGRES_PASSWORD: support
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-support}
       POSTGRES_DB: concierge_bot
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U support -d concierge_bot"]
@@ -69,27 +77,11 @@ services:
       - pg-data:/var/lib/postgresql/data
     restart: unless-stopped
 
-  chroma:
-    image: chromadb/chroma:0.5.23
-    environment:
-      ANONYMIZED_TELEMETRY: "false"
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/heartbeat', timeout=3)",
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    volumes:
-      - chroma-data:/chroma/chroma
-    restart: unless-stopped
+networks:
+  web:
+    external: true
 
 volumes:
   bot-data:
   redis-data:
   pg-data:
-  chroma-data:
