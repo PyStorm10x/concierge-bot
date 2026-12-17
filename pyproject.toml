@@ -41,7 +41,7 @@ dev = [
 ]
 # ChromaDB вынесена в отдельный extra: на Windows для chroma-hnswlib нужен
 # компилятор C++ (MSVC Build Tools). Без неё работает локальный бэкенд.
-chroma = ["chromadb>=0.5,<1"]
+chroma = ["chromadb==0.5.23"]
 
 [project.scripts]
 concierge-bot = "concierge_bot.main:main"

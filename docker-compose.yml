@@ -15,6 +15,7 @@ services:
       CHROMA_PORT: "8000"
       UPLOAD_DIR: /app/data/uploads
       LOG_JSON: "true"
+      ANONYMIZED_TELEMETRY: "false"
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_LLM_MODEL: ${GIGACHAT_LLM_MODEL:-GigaChat}
@@ -69,9 +70,17 @@ services:
     restart: unless-stopped
 
   chroma:
-    image: chromadb/chroma:0.5.5
+    image: chromadb/chroma:0.5.23
+    environment:
+      ANONYMIZED_TELEMETRY: "false"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/api/v1/heartbeat || exit 1"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/heartbeat', timeout=3)",
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
