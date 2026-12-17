@@ -10,7 +10,7 @@
 Проект самодостаточен: весь код, тесты, миграции и инструменты качества
 (ruff / mypy / pytest / CI) находятся внутри этого каталога.
 
-[![CI/CD](https://github.com/PyStorm10x/concierge_bot/actions/workflows/ci.yml/badge.svg)](https://github.com/PyStorm10x/concierge_bot/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/PyStorm10x/concierge-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/PyStorm10x/concierge-bot/actions/workflows/ci.yml)
 
 ## 🚀 Попробовать за 1 минуту
 
