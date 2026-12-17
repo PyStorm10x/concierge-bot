@@ -267,17 +267,10 @@ RAG_FALLBACK_TO_LLM=false
 RAG_SIMILARITY_THRESHOLD=0.6
 ```
 
-**Переключить на локальную бесплатную модель (Ollama):**
+**Выбрать другую модель GigaChat:**
 ```env
-LLM_PROVIDER=ollama
-OLLAMA_MODEL=llama3.1
-```
-
-**Переключить на облачную модель (OpenAI):**
-```env
-LLM_PROVIDER=openai
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
+GIGACHAT_LLM_MODEL=GigaChat-Pro
+GIGACHAT_EMBEDDING_MODEL=Embeddings
 ```
 
 Подробное описание всех переменных — в [API-документе](02-api.md#3-переменные-окружения).

@@ -8,7 +8,7 @@
 2. [Ошибки запуска и конфигурации](#2-ошибки-запуска-и-конфигурации)
 3. [Telegram и ответы пользователю](#3-telegram-и-ответы-пользователю)
 4. [Загрузка и индексация документов](#4-загрузка-и-индексация-документов)
-5. [LLM (OpenAI / Ollama)](#5-llm-openai--ollama)
+5. [LLM (GigaChat)](#5-llm-gigachat)
 6. [Эмбеддинги и векторное хранилище](#6-эмбеддинги-и-векторное-хранилище)
 7. [Redis, БД, производительность](#7-redis-бд-производительность)
 8. [Реальные инциденты (разбор)](#8-реальные-инциденты-разбор)
@@ -43,11 +43,9 @@
 
 | Симптом | Причина | Решение |
 | --- | --- | --- |
-| `Некорректная конфигурация: LLM_PROVIDER=openai, но OPENAI_API_KEY не установлен` | не задан ключ для выбранного провайдера | заполните `.env` или выберите `LLM_PROVIDER=ollama` |
-| `EMBEDDING_PROVIDER=gigachat, но GIGACHAT_API_KEY не установлен` | нет ключа GigaChat | задайте ключ или `EMBEDDING_PROVIDER=local` |
+| `GIGACHAT_CREDENTIALS must be base64(client_id:secret)` | неверный формат ключа | `echo -n "id:secret" \| base64` → в `.env` |
 | `TELEGRAM_ADMIN_ID должен быть целым числом` | в `TELEGRAM_ADMIN_ID` не число | укажите числовой id (без кавычек) |
-| `Неизвестный LLM_PROVIDER: ...` | опечатка в значении | допустимо `openai` \| `ollama` |
-| `Неизвестный EMBEDDING_PROVIDER: ...` | опечатка | допустимо `gigachat` \| `local` |
+| `Field required` для `TELEGRAM_TOKEN` / `GIGACHAT_CREDENTIALS` | не задана обязательная переменная | заполните `.env` |
 | Процесс падает сразу, до Telegram | это **fail-fast** — так задумано | исправьте `.env` |
 
 Валидация — в `concierge_bot/app/config.py` (`_validate_provider_keys`,
@@ -134,17 +132,30 @@ venv\Scripts\python.exe -m pip install -e ".[dev]"   # Windows
 
 ---
 
-## 5. LLM (OpenAI / Ollama)
+## 5. LLM (GigaChat)
+
+### GigaChat-специфичные проблемы
+
+#### `401 Unauthorized` при вызове GigaChat API
+
+- Причина: истёк токен или неверные credentials.
+- Логи: `GigaChatAuth` → `token invalidated, refreshing`.
+- Решение: проверить `GIGACHAT_CREDENTIALS` в `.env`, перезапустить.
+
+#### `CircuitOpenError: gigachat-llm circuit is open`
+
+- Причина: 3 подряд ошибки LLM → breaker разомкнут на 600 секунд
+  (`CB_RECOVERY_TIMEOUT`).
+- Поведение бота: fallback to operator.
+- Решение: проверить статус GigaChat, дождаться восстановления или
+  перезапустить (`docker compose restart bot` — сбросит breaker в памяти).
 
 | Симптом | Причина | Решение |
 | --- | --- | --- |
-| `model 'llama3.1' not found` | модель не загружена в Ollama | `ollama pull llama3.1` или укажите установленную (`ollama list` → `OLLAMA_MODEL=...`) |
-| `Ответ Ollama не содержит message.content` | thinking-модель (qwen3 и др.) израсходовала лимит на «размышления» | `OLLAMA_THINK=false` (по умолчанию) |
-| `Ollama вернул HTTP 404` | неверный `OLLAMA_MODEL` | проверьте имя модели |
-| Таймаут ответа | слабый ПК / большая модель | увеличьте `OLLAMA_TIMEOUT`; используйте модель меньше |
-| `Не удалось получить ответ: ...` | сеть/ключ OpenAI | проверьте `OPENAI_API_KEY`, `OPENAI_BASE_URL`, лимиты |
-| `Circuit breaker 'openai'/'ollama' открыт` | LLM недоступна (серия ошибок) | дождитесь `CB_RECOVERY_TIMEOUT` (600 с) или устраните причину; цепь закроется сама |
-| `HTTP 429` | превышен лимит OpenAI | снизьте нагрузку или проверьте квоту |
+| Таймаут ответа | медленный API / большая модель | увеличьте `GIGACHAT_TIMEOUT`; проверьте сеть до GigaChat |
+| `GigaChat API error: HTTP 404` | неверное имя модели | проверьте `GIGACHAT_LLM_MODEL` |
+| `Circuit breaker 'gigachat-llm' открыт` | LLM недоступна (серия ошибок) | дождитесь `CB_RECOVERY_TIMEOUT` (600 с) или устраните причину; цепь закроется сама |
+| `HTTP 429` | превышен лимит GigaChat | снизьте нагрузку или проверьте квоту (retry на 429 не выполняется) |
 
 **Примечание.** При недоступной LLM бот не падает: он отвечает заглушкой
 «передаю оператору» и уведомляет администратора. Это ожидаемое поведение
@@ -156,11 +167,10 @@ venv\Scripts\python.exe -m pip install -e ".[dev]"   # Windows
 
 | Симптом | Причина | Решение |
 | --- | --- | --- |
-| Долгий **первый** запуск, в логе «скачивается ~240 МБ» | загружается модель fastembed | дождитесь один раз; далее из кэша. Ускорить: `HF_HOME=<каталог>` |
-| `fastembed не установлен` | нет пакета | `python -m pip install -e ".[dev]"` |
 | `chromadb не установлен` | выбран `VECTOR_BACKEND=chroma` без extra | `pip install -e ".[dev,chroma]"` или `VECTOR_BACKEND=local` |
 | Ошибка сборки `chroma-hnswlib` (Windows) | нет MSVC C++ Build Tools | используйте `VECTOR_BACKEND=local` или Chroma в Docker |
-| `GigaChat API error: HTTP 401` | истёк/неверный токен | проверьте `GIGACHAT_API_KEY`; клиент обновит токен автоматически |
+| `GigaChat API error: HTTP 401` | истёк/неверный токен | проверьте `GIGACHAT_CREDENTIALS`; клиент обновит токен автоматически |
+| `CircuitOpenError` при эмбеддингах | breaker `gigachat-embeddings` открыт | вопросы уходят оператору; проверьте GigaChat и логи |
 | Ошибка TLS к GigaChat | сертификаты НУЦ Минцифры | установите корневой сертификат; для отладки `GIGACHAT_VERIFY_SSL=false` |
 | `Ничего не найдено` / `Similarity ... ниже порога` | нет подходящих чанков | добавьте документы или понизьте `RAG_SIMILARITY_THRESHOLD` |
 
@@ -194,9 +204,9 @@ docker compose up redis          # или локальный redis-server
 
 ### Ответы долгие
 
-1. Первый запрос — загрузка модели эмбеддингов (разово).
-2. Локальная LLM на слабом ПК отвечает медленно — уменьшите модель/`RAG_TOP_K`.
-3. Недоступный Redis (см. выше) — до фикса добавлял задержку.
+1. GigaChat отвечает медленно — увеличьте `GIGACHAT_TIMEOUT`, уменьшите `RAG_TOP_K`.
+2. Недоступный Redis (см. выше) — `_RedisGate` убирает задержки после ошибки.
+3. p95 задержки — см. `concierge_question_latency_seconds` на `/metrics`.
 
 ---
 
@@ -235,6 +245,6 @@ docker compose up redis          # или локальный redis-server
 2. **Ошибки конфигурации?** Запуск падает сразу → проверьте `.env` (раздел 2).
 3. **Ответы не доходят?** Ищите `TelegramBadRequest` (раздел 3).
 4. **Документы не грузятся?** Ищите `Ошибка индексации` (раздел 4).
-5. **Модель не отвечает?** Проверьте Ollama/OpenAI и `Circuit breaker` (раздел 5).
+5. **Модель не отвечает?** Проверьте GigaChat и `Circuit breaker` (раздел 5).
 6. **Медленно?** Проверьте Redis и первый запуск (раздел 7).
 7. **База не покрывает вопросы?** Смотрите `/stats` и уведомления о fallback.

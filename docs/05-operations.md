@@ -3,6 +3,8 @@
 > **Аудитория:** DevOps, дежурные инженеры, администраторы.
 > **Цель:** развернуть, настроить, наблюдать и обслуживать бота.
 
+> Инциденты — см. [07-runbook.md](07-runbook.md).
+
 ## Содержание
 1. [Варианты развёртывания](#1-варианты-развёртывания)
 2. [Docker Compose](#2-docker-compose)
@@ -46,7 +48,7 @@
 
 ```bash
 cd concierge_bot
-cp .env.example .env        # заполните TELEGRAM_* и ключи LLM/эмбеддингов
+cp .env.example .env        # заполните TELEGRAM_TOKEN, TELEGRAM_ADMIN_ID, GIGACHAT_CREDENTIALS
 docker compose up --build
 ```
 
@@ -58,21 +60,21 @@ REDIS_URL: redis://redis:6379/0
 VECTOR_BACKEND: chroma
 CHROMA_HOST: chroma
 CHROMA_PORT: "8000"
-CHROMA_PATH: /app/data/chroma
 UPLOAD_DIR: /app/data/uploads
 LOG_JSON: "true"
 ```
 
-Бот ждёт готовности `redis` и `postgres` (`healthcheck`), данные сохраняются в
-именованных volume: `bot-data`, `redis-data`, `pg-data`, `chroma-data`.
+Бот ждёт готовности `redis`, `postgres` и `chroma` (`healthcheck`), данные
+сохраняются в именованных volume: `bot-data`, `redis-data`, `pg-data`,
+`chroma-data`. Порт `8080` (health/metrics) проброшен на хост.
 
 ### Особенности Dockerfile
 
 - Многостадийная сборка: зависимости ставятся в `builder`, в runtime едет
   только venv.
-- Устанавливаются зависимости из `requirements-chroma.txt` (включает ChromaDB).
-- Запуск от непривилегированного пользователя `bot` (uid 10001).
-- `HEALTHCHECK` — импорт модуля `concierge_bot.main`.
+- Устанавливаются зависимости из `requirements.txt`.
+- `HEALTHCHECK` — python one-liner, опрашивающий `GET /healthz` (wget/curl
+  в образе `python:3.12-slim` нет).
 
 > **Важно.** При добавлении новой зависимости в `requirements.txt` образ нужно
 > **пересобрать** (`docker compose up --build`), иначе пакет не попадёт в venv.
@@ -131,11 +133,11 @@ CHROMA_PORT=8000
 LOG_JSON=true
 LOG_LEVEL=INFO
 
-# LLM/эмбеддинги (пример: облако)
-LLM_PROVIDER=openai
-OPENAI_API_KEY=sk-...
-EMBEDDING_PROVIDER=gigachat
-GIGACHAT_API_KEY=...
+# GigaChat (единственный провайдер LLM и эмбеддингов)
+GIGACHAT_CREDENTIALS=base64(client_id:client_secret)
+GIGACHAT_SCOPE=GIGACHAT_API_PERS
+GIGACHAT_LLM_MODEL=GigaChat
+GIGACHAT_EMBEDDING_MODEL=Embeddings
 ```
 
 - **`LOG_JSON=true`** — удобно для сборщиков логов (ELK/Loki).
@@ -169,7 +171,8 @@ alembic upgrade head
   (`Database.init_models` → `create_all`) — удобно для dev, но в проде
   предпочтительны миграции.
 
-Текущая схема (`0001_initial`): таблицы `query_log` и `document_meta` с индексами.
+Текущая схема: `0001_initial` (`query_log`, `document_meta`),
+`0002_audit_log` (`audit_log`).
 
 ---
 
@@ -199,14 +202,28 @@ alembic upgrade head
 ### Статистика
 
 - `/stats` в Telegram — метрики сессии + агрегаты из БД.
-- В БД: таблица `query_log` (доля fallback, объём) и `document_meta`
-  (сколько документов/чанков).
+- В БД: таблица `query_log` (доля fallback, объём), `document_meta`
+  (сколько документов/чанков) и `audit_log` (действия администратора).
 
 ### Метрики для алертов
 
-- доля fallback (`fallback_rate`) выше порога;
+Prometheus-метрики снимаются с `GET /metrics` (порт 8080). Целевые SLO и
+правила алертов — в [SLOs.md](SLOs.md) и
+[deploy/prometheus/alerts.yml](../deploy/prometheus/alerts.yml):
+
+- доля fallback (`answer_source="operator"`) выше порога;
+- ошибки LLM выше порога;
 - `Circuit breaker ... открыт` в логах;
 - частые `Ошибка ... Redis`/`БД`/`векторной БД`.
+
+## Ротация GIGACHAT_CREDENTIALS
+
+1. Получить новый `client_id:client_secret` в личном кабинете GigaChat.
+2. `echo -n "id:secret" | base64` (без переноса строки в конце).
+3. Обновить `GIGACHAT_CREDENTIALS` в `.env` (или secrets manager).
+4. `docker compose up -d bot` — rolling restart.
+5. Проверить `/readyz` → `gigachat: ok` в течение 60 секунд.
+6. Если не `ok` — `docker compose logs bot | grep GigaChatAuth`.
 
 ---
 
@@ -220,13 +237,31 @@ python -m concierge_bot.main index ./docs/faq.md https://example.com/help
 
 или из Telegram: `/index`, отправка файла, `/reindex`.
 
-### Бэкапы
+### Backup
+
+#### Postgres (query_log, document_meta, audit_log)
+
+```bash
+# cron: ежедневно в 03:00
+0 3 * * * docker compose exec -T postgres pg_dump -U support concierge_bot | gzip > /backups/concierge_bot_$(date +\%F).sql.gz
+```
+
+#### ChromaDB (векторное хранилище)
+
+```bash
+docker run --rm -v concierge_bot_chroma-data:/data -v /backups:/backup alpine \
+  tar czf /backup/chroma_$(date +%F).tar.gz -C /data .
+```
+
+#### Redis (кэш) — не бэкапим
+
+Кэш восстановим, потеря не критична.
 
 | Что | Где | Как бэкапить |
 | --- | --- | --- |
 | Векторы (local) | `data/local_vectors.json` | копия файла |
-| Векторы (Chroma) | volume `chroma-data` | снапшот volume |
-| История/метаданные | Postgres/SQLite | `pg_dump` / копия `.db` |
+| Векторы (Chroma) | volume `chroma-data` | `tar` volume (выше) |
+| История/метаданные/аудит | Postgres/SQLite | `pg_dump` / копия `.db` |
 | Кэш | Redis | не критично, можно не бэкапить |
 | Загруженные файлы | `data/uploads/` | копия каталога |
 
@@ -235,6 +270,7 @@ python -m concierge_bot.main index ./docs/faq.md https://example.com/help
 ```bash
 python -m concierge_bot.main reset --yes                 # всё
 python -m concierge_bot.main reset --yes --keep-cache    # оставить кэш
+python -m concierge_bot.main purge                       # история старше PII_RETENTION_DAYS
 ```
 
 Из Telegram: `/clearcache` (только кэш), `/reset` (всё).
@@ -248,15 +284,17 @@ python -m concierge_bot.main reset --yes --keep-cache    # оставить кэ
 Система рассчитана на деградацию без остановки (детали —
 в [архитектуре](01-architecture.md#9-надёжность-и-деградация)):
 
-- **LLM недоступна** → circuit breaker блокирует вызовы, бот отвечает
+- **GigaChat недоступна** → circuit breaker блокирует вызовы, бот отвечает
   заглушкой, админ получает уведомление. Восстановление — через
-  `CB_RECOVERY_TIMEOUT` (по умолчанию 600 с).
+  `CB_RECOVERY_TIMEOUT` (по умолчанию 600 с). Отдельный breaker — для
+  эмбеддингов (`gigachat-embeddings`).
 - **Redis недоступен** → кэш и лимиты отключаются, запросы не блокируются.
 - **БД недоступна** → история не пишется, бот работает.
 - **Telegram отверг разметку** → ответ отправляется повторно как обычный текст.
 
-Docker `HEALTHCHECK` проверяет, что модуль импортируется. Для более глубокой
-проверки можно добавить периодический вызов `is_available()` у LLM-клиента.
+Health-эндпоинты на порту 8080: `/healthz` (процесс жив), `/readyz` (проверяет
+database, redis, gigachat; 503 при сбое), `/metrics` (Prometheus). Docker
+`HEALTHCHECK` опрашивает `/healthz`; для алертов используйте `/readyz`.
 
 ---
 

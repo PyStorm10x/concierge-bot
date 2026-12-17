@@ -30,8 +30,8 @@
   общими знаниями LLM с явной пометкой, либо передаёт вопрос оператору.
 - **Инкрементальная база знаний.** Документы (`.txt`, `.md`, `.pdf`, URL)
   индексируются и обновляются поштучно, без полной переиндексации.
-- **Переключаемые зависимости.** LLM (OpenAI/Ollama), эмбеддинги
-  (GigaChat/локальные), векторное хранилище (ChromaDB/локальное) — через `.env`.
+- **GigaChat — единственный провайдер.** LLM и эмбеддинги работают через
+  GigaChat; векторное хранилище (ChromaDB/локальное) выбирается через `.env`.
 - **Устойчивость.** Недоступность LLM, Redis или БД не «роняет» бота
   (см. [Надёжность](#9-надёжность-и-деградация)).
 
@@ -51,17 +51,26 @@ flowchart LR
     Bot -->|ответ, уведомление| Client
     Bot -->|ответ, уведомление| Admin
 
-    Bot -->|генерация| LLM[(LLM: OpenAI / Ollama)]
-    Bot -->|эмбеддинги| EMB[(Embeddings: GigaChat / local)]
+    Bot -->|OAuth2 + генерация| LLM[(GigaChat API: LLM + Embeddings)]
     Bot -->|векторы| VDB[(Векторное хранилище)]
     Bot -->|кэш, лимиты| Redis[(Redis)]
-    Bot -->|история, метаданные| DB[(PostgreSQL / SQLite)]
+    Bot -->|история, метаданные, аудит| DB[(PostgreSQL / SQLite)]
     Bot -->|загрузка| SRC[(Файлы / веб-страницы)]
+    OPS[Мониторинг] -->|/healthz, /readyz, /metrics| Bot
 ```
 
 - **Клиент** — задаёт вопросы обычными сообщениями.
 - **Оператор/администратор** — наполняет базу знаний и смотрит статистику.
-- Внешние зависимости: LLM, эмбеддинги, векторное хранилище, Redis, БД.
+- **Мониторинг** — снимает health-статус и Prometheus-метрики с порта 8080.
+
+### Внешние зависимости
+
+| Зависимость | Назначение | При сбое |
+| --- | --- | --- |
+| **GigaChat** | Генерация ответов и эмбеддинги | Circuit breaker → fallback оператору |
+| **PostgreSQL / SQLite** | `query_log`, `document_meta`, `audit_log` | Fail-safe: история не пишется, ответы работают |
+| **Redis** | Кэш ответов и rate limiting | Fail-open: кэш и лимиты отключаются |
+| **ChromaDB** (или local JSON) | Векторное хранилище | Fallback оператору |
 
 ---
 
@@ -99,8 +108,8 @@ flowchart TB
     subgraph LLM["llm/ — генерация"]
         FB[base.py LlmClient + CircuitBreaker]
         FA[factory.py]
-        OA[openai_client.py]
-        OL[ollama_client.py]
+        GA[gigachat_auth.py GigaChatAuth]
+        GC[gigachat_client.py GigaChatClient]
     end
 
     subgraph Storage["storage/ — данные"]
@@ -108,10 +117,16 @@ flowchart TB
         REP[repository.py Database]
     end
 
+    subgraph Health["health/ — HTTP"]
+        HS[server.py /healthz /readyz /metrics]
+    end
+
     subgraph App["app/ — инфраструктура"]
         CFG[config.py Settings]
         EXC[exceptions.py]
         LOG[logging_setup.py]
+        MET[metrics.py Prometheus]
+        COR[correlation.py]
     end
 
     H --> CONV
@@ -131,16 +146,25 @@ flowchart TB
     SF --> VS
     SF --> EMB
     FB --> PR
-    OA --> FB
-    OL --> FB
-    FA --> OA
-    FA --> OL
+    GC --> FB
+    GC --> GA
+    FA --> GC
     STATS --> VS
     STATS --> REP
     STATS --> CACHE
     C --> CONV
     C --> IDX
     C --> STATS
+    C --> FA
+    C --> EMB
+    C --> CACHE
+    C --> REP
+    HS --> REP
+    HS --> CACHE
+    HS --> FA
+    HS --> MET
+    CONV --> MET
+    GC --> MET
 ```
 
 Каждый компонент подробно описан в [API-документе](02-api.md).
@@ -169,9 +193,28 @@ app/        (инфраструктура: конфиг, исключения, �
 | **app** | Конфигурация (`Settings`), доменные исключения, логирование | `concierge_bot/app/` |
 | **storage** | Модели БД и async-репозиторий | `concierge_bot/storage/` |
 | **rag** | Загрузка → чанкинг → эмбеддинги → хранилище → поиск | `concierge_bot/rag/` |
-| **llm** | Клиенты генерации (OpenAI/Ollama) + circuit breaker | `concierge_bot/llm/` |
+| **llm** | Клиент GigaChat (OAuth2, chat completions, retry) + circuit breaker | `concierge_bot/llm/` |
+| **health** | HTTP-эндпоинты `/healthz`, `/readyz`, `/metrics` | `concierge_bot/health/` |
 | **services** | Пайплайн ответа, кэш/лимиты, метрики | `concierge_bot/services/` |
 | **bot** | Обработчики aiogram, форматирование, DI-контейнер | `concierge_bot/bot/` |
+
+### Слои подробно
+
+- **bot/** — транспортный слой Telegram: `handlers.py` обрабатывает вопросы
+  пользователей (валидация длины, rate limit, вызов `ConversationService`),
+  `admin.py` — админ-команды с записью в `audit_log`, `validation.py` проверяет
+  загружаемые файлы, `context.py` хранит `BotContext` (DI-контейнер).
+- **services/** — бизнес-логика: `ConversationService` оркестрирует RAG-пайплайн
+  (кэш → retriever → kb/kb_weak/llm/operator), `cache.py` реализует Redis-кэш
+  и rate limiter с fail-open `_RedisGate`, `stats.py` — статистику для админки.
+- **rag/** — работа со знаниями: загрузчики (`loaders.py`), чанкинг,
+  эмбеддинги GigaChat, векторное хранилище (ChromaDB или локальный JSON),
+  retriever с порогом similarity, промпты и индексация.
+- **llm/** — интеграция с GigaChat: `GigaChatAuth` получает и кэширует OAuth2-токен,
+  `GigaChatClient` выполняет chat completions с retry и circuit breaker,
+  `base.py` определяет `LlmClient` Protocol и `CircuitBreaker`.
+- **storage/** — данные: SQLAlchemy-модели (`query_log`, `document_meta`,
+  `audit_log`) и async-репозиторий `Database` с fail-safe методами.
 
 ### Внедрение зависимостей
 
@@ -182,10 +225,11 @@ app/        (инфраструктура: конфиг, исключения, �
 
 ```
 main.build_context()
-  ├── create_embedding_provider(...)   → EmbeddingProvider
+  ├── GigaChatEmbeddingProvider(...)   → EmbeddingProvider
   ├── create_vector_store(...)         → VectorStoreProtocol
   ├── Retriever(...)
-  ├── AnswerCache(...) / RateLimiter(...)
+  ├── AnswerCache(...) / RateLimiter(...) / RateLimiter(global)
+  ├── create_llm_client(settings)      → LlmClient (GigaChat)
   ├── Database(...)
   ├── IndexingService(...)
   ├── ConversationService(...)
@@ -216,10 +260,16 @@ sequenceDiagram
 
     U->>H: текстовое сообщение
     H->>RL: is_allowed(user_id)?
-    alt лимит превышен
+    alt per-user лимит превышен
         RL-->>H: нет
         H-->>U: «слишком много запросов»
     else разрешено / Redis недоступен
+        H->>H: strip + проверка длины вопроса
+        H->>RL: check_global()
+        alt глобальный лимит превышен
+            RL-->>H: нет
+            H-->>U: «сервис перегружен»
+        else разрешено
         H->>CS: process(user_id, question)
         CS->>CA: get(question)
         alt кэш-хит
@@ -248,6 +298,7 @@ sequenceDiagram
         H-->>U: ответ (parse_mode=HTML)
         opt fallback
             H->>AD: уведомление «вопрос без ответа»
+        end
         end
     end
 ```
@@ -306,6 +357,7 @@ sequenceDiagram
 | Векторы (ChromaDB) | `data/chroma/` | каталог Chroma | да |
 | История запросов | БД, таблица `query_log` | SQL | да |
 | Метаданные документов | БД, таблица `document_meta` | SQL | да |
+| Аудит админ-действий | БД, таблица `audit_log` | SQL | да |
 | Кэш ответов | Redis (`answer:*`) | строки | да (`--keep-cache` — нет) |
 | Загруженные файлы | `data/uploads/` | файлы | нет |
 
@@ -330,10 +382,21 @@ erDiagram
         int chunks
         datetime added_at
     }
+    AUDIT_LOG {
+        int id PK
+        bigint admin_id
+        string action
+        text details
+        string result
+        datetime created_at
+    }
 ```
 
-- `query_log` — каждая обработанная реплика (для анализа доли fallback).
+- `query_log` — каждая обработанная реплика (для анализа доли fallback);
+  старые записи удаляются командой `purge` (PII retention).
 - `document_meta` — какие источники проиндексированы и сколько в них чанков.
+- `audit_log` — действия администратора (`clearcache`, `reset`, `index`,
+  `reindex`, `upload`) с результатом `ok`/`error`.
 
 Модели — `concierge_bot/storage/models.py`, репозиторий —
 `concierge_bot/storage/repository.py`, миграции — `alembic/versions/`.
@@ -365,13 +428,14 @@ erDiagram
 
 | Зависимость | При сбое | Механизм |
 | --- | --- | --- |
-| **LLM** | Ответ-заглушка «передаю оператору», админ получает уведомление | Circuit breaker (`llm/base.py`) + обработка в `ConversationService` |
+| **LLM (GigaChat)** | Ответ-заглушка «передаю оператору», админ получает уведомление | Circuit breaker (`gigachat-llm`) + retry + обработка в `ConversationService` |
+| **Эмбеддинги (GigaChat)** | `retrieve()` бросает `CircuitOpenError`/`EmbeddingError` → fallback оператору | Circuit breaker (`gigachat-embeddings`) + try/except в `ConversationService` |
 | **Redis** | Кэш и rate limit отключаются (fail-open) | «Предохранитель» `_RedisGate` в `services/cache.py` |
 | **БД** | История не пишется, остальное работает | try/except в `storage/repository.py` |
 | **Векторное хранилище** | Ответить не получится → fallback | try/except + fallback в `ConversationService` |
 | **Telegram API (разметка)** | Ответ отправляется без `parse_mode` | fallback в `bot/handlers.py` |
 
-### Circuit breaker (LLM)
+### Circuit breaker (LLM и эмбеддинги)
 
 Конечный автомат в `concierge_bot/llm/base.py`:
 
@@ -387,6 +451,20 @@ closed  ──(N ошибок подряд)──►  open
 это экономит время ожидания таймаута. Подробно — в
 [ADR-0004](adr/0004-circuit-breaker-for-llm.md).
 
+### Health endpoints и метрики
+
+FastAPI-сервер (`concierge_bot/health/server.py`) запускается в одном event loop
+с long polling на порту 8080:
+
+- `GET /healthz` — `200 {"status":"ok"}`: процесс жив.
+- `GET /readyz` — `200`/`503`: проверяет database, redis, gigachat.
+- `GET /metrics` — Prometheus text format.
+
+Метрики — `concierge_bot/app/metrics.py` (`concierge_questions_total`,
+`concierge_question_latency_seconds`, `concierge_cache_hits_total`,
+`concierge_llm_errors_total`, `concierge_llm_retries_total` и др.).
+Каждый запрос получает `correlation_id`, который попадает в structured-логи.
+
 ---
 
 ## 10. Конфигурация
@@ -395,13 +473,13 @@ closed  ──(N ошибок подряд)──►  open
 `pydantic-settings`). Значения читаются из `.env`. Секреты хранятся в
 `SecretStr` — не попадают в логи и `repr`.
 
-**Fail-fast:** при старте проверяется, что для выбранных провайдеров заданы
-ключи. Например, `LLM_PROVIDER=openai` без `OPENAI_API_KEY` завершит процесс с
+**Fail-fast:** при старте проверяется, что `GIGACHAT_CREDENTIALS` — это
+корректный `base64(client_id:client_secret)`. Иначе процесс завершится с
 понятной ошибкой ещё до подключения к Telegram.
 
-Группы настроек: Telegram, LLM, эмбеддинги, векторное хранилище, RAG,
-БД, Redis, логирование, rate limiting. Полная таблица — в
-[API-документе](02-api.md#3-переменные-окружения).
+Группы настроек: Telegram, GigaChat, circuit breaker, векторное хранилище,
+RAG, БД, Redis, логирование, rate limiting, лимиты загрузки и PII retention.
+Полная таблица — в [API-документе](02-api.md#3-переменные-окружения).
 
 ---
 
@@ -412,8 +490,8 @@ closed  ──(N ошибок подряд)──►  open
 
 | Что расширяем | Интерфейс | Где выбрать | Как добавить |
 | --- | --- | --- | --- |
-| LLM | `LlmClient` (`llm/base.py`) | `llm/factory.py` | новый класс + ветка в фабрике |
-| Эмбеддинги | `EmbeddingProvider` (`rag/embeddings.py`) | `create_embedding_provider` | новый провайдер + ветка |
+| LLM | `LlmClient` (`llm/base.py`) | `llm/factory.py` | новый класс + ветка в фабрике (сейчас единственная реализация — `GigaChatClient`) |
+| Эмбеддинги | `EmbeddingProvider` (`rag/embeddings.py`) | `build_context()` | новый класс, реализующий Protocol (сейчас — `GigaChatEmbeddingProvider`) |
 | Векторное хранилище | `VectorStoreProtocol` (`rag/store_protocol.py`) | `rag/store_factory.py` | новый бэкенд + ветка |
 | Загрузчики документов | `DocumentLoader` (`rag/loaders.py`) | `get_loader` | новый загрузчик по расширению |
 
@@ -425,27 +503,32 @@ closed  ──(N ошибок подряд)──►  open
 
 ```
 concierge_bot/concierge_bot/
-├── main.py                 # CLI: run / index / reset, сборка контекста
+├── main.py                 # CLI: run / index / reset / purge, сборка контекста
 ├── app/
 │   ├── config.py           # Settings (pydantic-settings), fail-fast
+│   ├── correlation.py      # correlation_id (contextvars)
 │   ├── exceptions.py       # доменные исключения
-│   └── logging_setup.py    # JSON-логи в stdout
+│   ├── logging_setup.py    # JSON-логи в stdout
+│   └── metrics.py          # Prometheus-метрики
+├── health/
+│   └── server.py           # FastAPI: /healthz, /readyz, /metrics
 ├── bot/
-│   ├── main.py             # сборка Dispatcher + long polling
+│   ├── main.py             # сборка Dispatcher + long polling + health server
 │   ├── handlers.py         # пользовательские обработчики
-│   ├── admin.py            # админ-команды
+│   ├── admin.py            # админ-команды + audit_log
 │   ├── filters.py          # IsAdmin
 │   ├── formatter.py        # Markdown → HTML, клавиатура источников
+│   ├── validation.py       # валидация загружаемых файлов
 │   └── context.py          # BotContext (DI)
 ├── llm/
 │   ├── base.py             # Protocol LlmClient + CircuitBreaker
-│   ├── factory.py          # выбор OpenAI / Ollama
-│   ├── openai_client.py
-│   └── ollama_client.py
+│   ├── factory.py          # создание GigaChatClient
+│   ├── gigachat_auth.py    # OAuth2-токен GigaChat
+│   └── gigachat_client.py  # chat completions + retry + circuit breaker
 ├── rag/
 │   ├── loaders.py          # txt / md / pdf / url
 │   ├── chunking.py         # чанкинг с перекрытием
-│   ├── embeddings.py       # GigaChat / local (fastembed)
+│   ├── embeddings.py       # GigaChatEmbeddingProvider
 │   ├── store_protocol.py   # интерфейс векторного хранилища
 │   ├── vector_store.py     # ChromaDB
 │   ├── local_store.py      # локальный JSON-бэкенд
@@ -462,5 +545,19 @@ concierge_bot/concierge_bot/
     └── repository.py       # async-репозиторий
 ```
 
-Тесты зеркалят структуру пакета: `tests/` содержит `bot/`, `llm/`, `rag/`,
-`services/`, `storage/`.
+Тесты зеркалят структуру пакета: `tests/` содержит `app/`, `bot/`, `llm/`,
+`rag/`, `services/`, `storage/`.
+
+---
+
+## ADR
+
+- [ADR-0001: RAG вместо fine-tuning](adr/0001-rag-instead-of-finetuning.md)
+- [ADR-0002: Абстракция векторного хранилища](adr/0002-vector-store-abstraction.md)
+- [ADR-0003: GigaChat — единственный провайдер](adr/0003-gigachat-only.md)
+- [ADR-0004: Circuit breaker для LLM](adr/0004-circuit-breaker-for-llm.md)
+- [ADR-0005: Redis fail-open с circuit](adr/0005-redis-fail-open-with-circuit.md)
+- [ADR-0006: Telegram long polling](adr/0006-telegram-long-polling.md)
+- [ADR-0007: Fallback на свободный ответ LLM](adr/0007-fallback-to-llm.md)
+- [ADR-0008: Single-pass Markdown → HTML](adr/0008-single-pass-markdown-to-html.md)
+- [ADR-0009: PDF и зависимость cryptography](adr/0009-pdf-cryptography-dependency.md)

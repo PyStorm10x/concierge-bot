@@ -13,42 +13,54 @@ Telegram-бот поддержки клиентов на базе **RAG** (Retri
 > **Полная документация проекта** — в каталоге [`docs/`](docs/README.md):
 > обзорная архитектура, API и интерфейсы, пользовательская инструкция,
 > руководство разработчика, эксплуатация и деплой, диагностика и ADR
-> (обоснование архитектурных решений).
+> (обоснование архитектурных решений — [`docs/adr/`](docs/adr/README.md)).
+> Типовые инциденты — [docs/07-runbook.md](docs/07-runbook.md),
+> цели надёжности — [docs/SLOs.md](docs/SLOs.md).
+
+**LLM и эмбеддинги: GigaChat (единственный провайдер).**
 
 ## Возможности
 
-- Ответы только на основе базы знаний (защита от галлюцинаций).
-- Если в базе знаний нет ответа — свободный ответ ИИ с пометкой
-  (режим `RAG_FALLBACK_TO_LLM`, по умолчанию включён; можно вернуть
-  прежнее поведение «передаю оператору»).
-- Загрузка источников: `.txt`, `.md`, `.pdf`, веб-страницы по URL.
+- RAG по загруженной документации (`.txt`, `.md`, `.pdf`, веб-страницы по URL),
+  защита от галлюцинаций через порог similarity и строгий system prompt.
+- Четыре уровня ответа: `kb` → `kb_weak` → `llm` → `operator` (передача
+  вопроса оператору, если в базе нет уверенного ответа).
 - Инкрементальное обновление индекса (без полной переиндексации).
-- Переключение LLM между **OpenAI** и локальной **Ollama** через `.env`.
-- Эмбеддинги: **GigaChat** (облако) или **fastembed** (локально).
-- Векторная БД: **ChromaDB** (встроенная или по HTTP).
-- Кэширование ответов и rate limiting через **Redis**.
-- История запросов и метрики в **PostgreSQL** (или SQLite для разработки).
-- Админ-панель внутри бота: статистика, загрузка документов, очистка кэша.
+- Кэширование ответов и rate limiting через **Redis** (per-user и глобальный
+  лимит, fail-open при недоступности Redis).
+- Circuit breaker для GigaChat LLM и эмбеддингов.
+- Векторная БД: **ChromaDB** (по HTTP или встроенная) либо локальный JSON-бэкенд.
+- История запросов, метаданные документов и `audit_log` в **PostgreSQL**
+  (или SQLite для разработки).
+- Админ-панель внутри бота: статистика, загрузка документов, очистка кэша,
+  переиндексация; аудит действий администратора.
+- HTTP-эндпоинты `/healthz`, `/readyz`, `/metrics` (Prometheus) на порту 8080.
+- Structured JSON-логи с `correlation_id` и метриками запросов.
+- PII retention: CLI-команда `purge` удаляет старые записи `query_log`.
 
 ## Архитектура
 
 ```text
 concierge_bot/                 # корень проекта
 ├── concierge_bot/             # Python-пакет
-│   ├── main.py              # точка входа: CLI run/index
+│   ├── main.py              # точка входа: CLI run / index / reset / purge
 │   ├── app/
 │   │   ├── config.py        # pydantic-settings, fail-fast валидация env
+│   │   ├── correlation.py   # correlation_id (contextvars)
 │   │   ├── exceptions.py    # доменные исключения
-│   │   └── logging_setup.py # JSON-логи в stdout
+│   │   ├── logging_setup.py # JSON-логи в stdout
+│   │   └── metrics.py       # Prometheus-метрики
+│   ├── health/
+│   │   └── server.py        # FastAPI: /healthz, /readyz, /metrics
 │   ├── llm/
-│   │   ├── base.py          # Protocol LlmClient + circuit breaker
-│   │   ├── factory.py       # выбор OpenAI / Ollama
-│   │   ├── openai_client.py # httpx.AsyncClient + AsyncRetrying
-│   │   └── ollama_client.py # локальная модель
+│   │   ├── base.py          # Protocol LlmClient + CircuitBreaker
+│   │   ├── factory.py       # создание GigaChatClient
+│   │   ├── gigachat_auth.py # OAuth2-токен GigaChat
+│   │   └── gigachat_client.py # chat completions + retry + circuit breaker
 │   ├── rag/
 │   │   ├── loaders.py       # текст / PDF / URL
 │   │   ├── chunking.py      # чанкинг с перекрытием
-│   │   ├── embeddings.py    # GigaChat / fastembed
+│   │   ├── embeddings.py    # GigaChatEmbeddingProvider
 │   │   ├── store_protocol.py # интерфейс векторного хранилища
 │   │   ├── vector_store.py  # ChromaDB (async-обёртка)
 │   │   ├── local_store.py   # локальный бэкенд (без нативных сборок)
@@ -61,17 +73,20 @@ concierge_bot/                 # корень проекта
 │   │   ├── cache.py         # Redis-кэш и rate limiter
 │   │   └── stats.py         # метрики для админ-панели
 │   ├── storage/
-│   │   ├── models.py        # SQLAlchemy-модели (query_log, document_meta)
+│   │   ├── models.py        # SQLAlchemy-модели (query_log, document_meta, audit_log)
 │   │   └── repository.py    # async-репозиторий
 │   └── bot/
-│       ├── main.py          # сборка Dispatcher + polling
+│       ├── main.py          # сборка Dispatcher + polling + health server
 │       ├── handlers.py      # пользовательские обработчики
 │       ├── admin.py         # админ-панель
 │       ├── filters.py       # IsAdmin
+│       ├── validation.py    # валидация загружаемых файлов
 │       └── context.py       # DI-контейнер
-├── tests/                   # pytest (96 тестов)
+├── tests/                   # pytest (172 теста)
 ├── alembic/                 # миграции схемы БД
 ├── alembic.ini
+├── deploy/prometheus/       # alerts.yml
+├── docs/                    # документация и ADR
 ├── pyproject.toml           # зависимости + ruff/mypy/pytest
 ├── requirements.txt
 ├── Dockerfile
@@ -85,17 +100,22 @@ concierge_bot/                 # корень проекта
 ```mermaid
 flowchart LR
     TG[Telegram] --> H[handlers.handle_question]
-    H --> RL{rate limit?}
-    RL -->|нет| Conv[ConversationService]
+    H --> RL{per-user rate limit?}
+    RL -->|превышен| TG
+    RL -->|ok| GL{global rate limit?}
+    GL -->|превышен| TG
+    GL -->|ok| Conv[ConversationService]
     Conv --> Cache{Redis cache?}
     Cache -->|hit| Ans[Ответ]
     Cache -->|miss| Ret[Retriever]
-    Ret -->|similarity < threshold| FB[Fallback: оператор]
-    Ret -->|ok| LLM[LLM generate]
+    Ret -->|низкий similarity| FB[Fallback: оператор]
+    Ret -->|ok| LLM[GigaChat generate]
     LLM --> Ans
     Ans --> TG
     FB --> Admin[Уведомление оператору]
 ```
+
+Подробная архитектура — [docs/01-architecture.md](docs/01-architecture.md).
 
 ## Быстрый старт (Docker)
 
@@ -103,12 +123,14 @@ flowchart LR
 
 ```bash
 cp .env.example .env
-# заполните TELEGRAM_TOKEN, TELEGRAM_ADMIN_ID и ключи LLM/эмбеддингов
-docker compose up --build
+# заполнить: TELEGRAM_TOKEN, TELEGRAM_ADMIN_ID, GIGACHAT_CREDENTIALS
+docker compose up --build -d
 ```
 
 Поднимаются сервисы: `bot`, `redis`, `postgres`, `chroma`.
-Бот запустится в режиме long polling.
+Бот запустится в режиме long polling, HTTP-эндпоинты — на порту 8080.
+`GIGACHAT_CREDENTIALS` — это `base64(client_id:client_secret)`:
+`echo -n "id:secret" | base64`.
 
 ## Локальный запуск без Docker
 
@@ -200,30 +222,17 @@ python -m concierge_bot.main run
 Чтобы очистить только историю запросов, не трогая базу знаний, удалите файл
 SQLite `data/concierge_bot.db`.
 
-## Как переключить LLM на локальную модель
+## Как переключить модель GigaChat
 
-Установите [Ollama](https://ollama.com) и загрузите модель:
-
-```bash
-ollama pull llama3.1
-```
-
-В `.env`:
+GigaChat — единственный провайдер LLM и эмбеддингов, поэтому переключение
+сводится к выбору модели в `.env`:
 
 ```dotenv
-LLM_PROVIDER=ollama
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.1
+GIGACHAT_LLM_MODEL=GigaChat           # или GigaChat-Pro / GigaChat-Max
+GIGACHAT_EMBEDDING_MODEL=Embeddings
 ```
 
-Для полностью локального режима без облачных эмбеддингов:
-
-```dotenv
-EMBEDDING_PROVIDER=local
-LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-```
-
-Перезапустите бота — фабрика `llm/factory.py` соберёт нужный клиент.
+После изменения — `docker compose up -d bot` (rolling restart).
 
 ## Как защищены ключи
 
@@ -234,8 +243,9 @@ LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v
   В репозитории есть только `.env.example` без реальных значений.
 - В CI (`.github/workflows/ci.yml`) ключи не хранятся в файлах — секреты
   передаются через **GitHub Actions Secrets** (`${{ secrets.* }}`).
-- Fail-fast валидация: при `LLM_PROVIDER=openai` без `OPENAI_API_KEY` процесс
-  падает на старте с понятной ошибкой.
+- Fail-fast валидация: `GIGACHAT_CREDENTIALS` должен быть
+  `base64(client_id:secret)` — иначе процесс падает на старте с понятной
+  ошибкой.
 
 ## Как решена проблема галлюцинаций
 
@@ -257,14 +267,16 @@ LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v
 Все команды — из корня проекта (`concierge_bot/`):
 
 ```bash
-python -m pytest --cov=concierge_bot --cov-report=term-missing
+python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy
+pre-commit run --all-files
 ```
 
-Тесты не обращаются к внешним сервисам: LLM, БД, Redis, ChromaDB и эмбеддинги
-замоканы (включая проверку чанкинга, порога similarity и fallback).
+Тесты не обращаются к внешним сервисам: GigaChat, БД, Redis, ChromaDB и
+эмбеддинги замоканы (включая проверку чанкинга, порога similarity, retry,
+circuit breaker и fallback).
 
 ## Миграции БД (Alembic)
 
@@ -282,29 +294,42 @@ alembic revision --autogenerate -m "msg"
 | --- | --- | --- |
 | `TELEGRAM_TOKEN` | — | Токен бота от `@BotFather` |
 | `TELEGRAM_ADMIN_ID` | — | Telegram ID администратора |
-| `LLM_PROVIDER` | `openai` | `openai` или `ollama` |
-| `OPENAI_API_KEY` | — | Ключ OpenAI |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Модель OpenAI |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Адрес Ollama |
-| `OLLAMA_MODEL` | `llama3.1` | Локальная модель |
-| `EMBEDDING_PROVIDER` | `gigachat` | `gigachat` или `local` |
-| `GIGACHAT_API_KEY` | — | Ключ GigaChat |
+| `GIGACHAT_CREDENTIALS` | — | `base64(client_id:client_secret)` из ЛК GigaChat |
+| `GIGACHAT_SCOPE` | `GIGACHAT_API_PERS` | Scope OAuth GigaChat |
+| `GIGACHAT_AUTH_URL` | `https://ngw.devices.sberbank.ru:9443/api/v2/oauth` | OAuth URL |
+| `GIGACHAT_API_URL` | `https://gigachat.devices.sberbank.ru/api/v1` | Базовый URL API |
+| `GIGACHAT_LLM_MODEL` | `GigaChat` | Модель генерации |
+| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | Модель эмбеддингов |
+| `GIGACHAT_VERIFY_SSL` | `true` | Проверять TLS-сертификат |
+| `GIGACHAT_TIMEOUT` | `60` | Таймаут запроса к GigaChat, сек |
+| `CB_FAILURE_THRESHOLD` | `3` | Порог ошибок circuit breaker |
+| `CB_RECOVERY_TIMEOUT` | `600` | Пауза перед half-open, сек |
 | `VECTOR_BACKEND` | `local` | Бэкенд: `local` или `chroma` |
 | `VECTOR_STORE_PATH` | `./data/local_vectors.json` | Путь локального бэкенда |
 | `CHROMA_PATH` | `./data/chroma` | Путь встроенной ChromaDB |
 | `CHROMA_HOST` | — | Если задан — ChromaDB по HTTP |
+| `CHROMA_PORT` | `8000` | Порт ChromaDB по HTTP |
 | `RAG_TOP_K` | `5` | Число чанков для поиска |
 | `RAG_SIMILARITY_THRESHOLD` | `0.7` | Порог отсечения |
 | `RAG_CHUNK_SIZE` | `500` | Размер чанка (символы) |
 | `RAG_CHUNK_OVERLAP` | `50` | Перекрытие чанков |
+| `RAG_FALLBACK_TO_LLM` | `true` | Свободный ответ LLM при промахе базы |
+| `RAG_MIN_SCORE_FOR_LLM` | `0.45` | Нижний порог для использования контекста |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/concierge_bot.db` | БД истории |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis |
 | `ANSWER_CACHE_TTL` | `3600` | TTL кэша ответов, сек |
-| `RATE_LIMIT_REQUESTS` | `10` | Лимит запросов на окно |
+| `RATE_LIMIT_REQUESTS` | `10` | Лимит запросов на окно (per-user) |
 | `RATE_LIMIT_WINDOW` | `60` | Окно rate limit, сек |
+| `GLOBAL_RATE_LIMIT_PER_MINUTE` | `120` | Глобальный лимит запросов/мин |
+| `MAX_QUESTION_LENGTH` | `2000` | Максимальная длина вопроса |
+| `MAX_UPLOAD_SIZE_MB` | `20` | Максимальный размер файла, МБ |
+| `ALLOWED_EXTENSIONS` | `.txt,.md,.pdf` | Разрешённые расширения |
+| `PII_RETENTION_DAYS` | `90` | Срок хранения истории запросов, дни |
 | `LOG_LEVEL` | `INFO` | Уровень логирования |
 | `LOG_JSON` | `true` | JSON-логи |
 
+Полная таблица — в [docs/02-api.md](docs/02-api.md#3-переменные-окружения).
+
 ## Лицензия
 
-MIT (см. `LICENSE`).
+MIT (см. [LICENSE](LICENSE)).

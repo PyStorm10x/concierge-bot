@@ -28,7 +28,8 @@
 - Для `VECTOR_BACKEND=chroma` на Windows — MSVC C++ Build Tools (проще
   использовать Docker). По умолчанию используется локальный бэкенд без нативных
   сборок.
-- Опционально: **Ollama** (локальная LLM), **Redis**, **PostgreSQL**, **Docker**.
+- Опционально: **Redis**, **PostgreSQL**, **Docker**. Доступ к GigaChat
+  (credentials из личного кабинета) — обязателен.
 
 ---
 
@@ -58,13 +59,12 @@ SQLite (`DATABASE_URL`) и локальное векторное хранили�
 (`VECTOR_BACKEND=local`). Redis и PostgreSQL не обязательны — при их отсутствии
 бот продолжит работать (см. [надёжность](01-architecture.md#9-надёжность-и-деградация)).
 
-**Минимальный `.env` для запуска без облачных ключей:**
+**Минимальный `.env` для запуска:**
 
 ```dotenv
 TELEGRAM_TOKEN=123456789:AAE...
 TELEGRAM_ADMIN_ID=123456789
-LLM_PROVIDER=ollama
-EMBEDDING_PROVIDER=local
+GIGACHAT_CREDENTIALS=base64(client_id:secret)
 ```
 
 Установка extra для ChromaDB (при необходимости):
@@ -233,9 +233,9 @@ pre-commit run --all-files
 
 - `ruff`: `line-length = 88`, набор правил `E,F,W,I,UP,B,C4,DTZ,RUF,SIM,S`,
   тесты ослаблены (`per-file-ignores`).
-- `mypy`: `strict = true`, `files = ["concierge_bot"]`. Для библиотек без
-  стабов (`chromadb`, `aiogram`, `fastembed`, `pypdf`, `bs4`) включён
-  `ignore_missing_imports`.
+- `mypy`: `strict = true`, `files = ["concierge_bot"]`. В pre-commit mypy
+  запускается с `additional_dependencies` (runtime-зависимости +
+  `types-redis`, `types-beautifulsoup4`).
 
 > **Замечание про редактор.** Если редактор показывает ошибки Flake8 про
 > длину строки (79 символов) или отсутствующие docstring — это **не** линтер
@@ -263,8 +263,8 @@ Workflow — `.github/workflows/ci.yml`. На push в `main` и на PR:
   Mypy в strict-режиме.
 - **Иммутабельность данных:** DTO — `@dataclass(frozen=True, slots=True)`
   (`Document`, `Chunk`, `AnswerResult`, `IndexingResult`).
-- **Ленивые импорты** тяжёлых/опциональных библиотек (`httpx`, `chromadb`,
-  `fastembed`, `pypdf`) — внутри методов, чтобы импорт пакета был быстрым.
+- **Ленивые импорты** тяжёлых/опциональных библиотек (`chromadb`, `pypdf`,
+  `bs4`) — внутри методов, чтобы импорт пакета был быстрым.
 - **Graceful degradation:** операции с внешними сервисами оборачиваются в
   `try/except` с логированием, чтобы не ронять бота.
 - **DI через `BotContext`:** обработчики не создают зависимости сами, а
@@ -306,20 +306,25 @@ async def compute(text: str) -> Result:
 Благодаря Protocol-интерфейсам и фабрикам новые реализации добавляются без
 правок ядра.
 
+GigaChat — единственный провайдер. При необходимости добавить другого —
+реализуйте `LlmClient` и `EmbeddingProvider` Protocol'ы из `llm/base.py` и
+`rag/embeddings.py`.
+
 ### 9.1. Новый провайдер LLM
 
 1. Создайте класс в `concierge_bot/llm/`, реализующий `LlmClient`
-   (`generate`, `is_available`, `aclose`). Пример — `ollama_client.py`.
-2. Оберните сетевые вызовы в `CircuitBreaker` (см. существующие клиенты).
+   (`generate`, `is_available`, `aclose`). Пример — `gigachat_client.py`.
+2. Оберните сетевые вызовы в `CircuitBreaker` (см. `GigaChatClient`).
 3. Добавьте ветку в `create_llm_client()` (`llm/factory.py`).
-4. Добавьте значение в `Literal[...]` поля `llm_provider` в `app/config.py`.
+4. Добавьте настройки провайдера в `app/config.py`.
 5. Напишите тесты в `tests/llm/`.
 
 ### 9.2. Новый провайдер эмбеддингов
 
-1. Реализуйте `embed(texts)` и свойство `dimension` (см. `rag/embeddings.py`).
-2. Добавьте ветку в `create_embedding_provider()`.
-3. Расширьте `Literal` поля `embedding_provider` в `app/config.py`.
+1. Реализуйте `embed(texts)` и свойство `dimension` (Protocol в
+   `rag/embeddings.py`). Пример — `GigaChatEmbeddingProvider`.
+2. Соберите его в `build_context()` (`main.py`).
+3. Добавьте настройки провайдера в `app/config.py`.
 
 ### 9.3. Новый бэкенд векторного хранилища
 

@@ -1,0 +1,19 @@
+groups:
+  - name: concierge-bot
+    rules:
+      - alert: HighFallbackRate
+        expr: |
+          rate(concierge_questions_total{answer_source="operator"}[10m])
+          / rate(concierge_questions_total[10m]) > 0.3
+        for: 10m
+        annotations:
+          summary: "Fallback rate > 30%"
+      - alert: LlmErrorRate
+        expr: |
+          rate(concierge_llm_errors_total[5m]) > 5
+        for: 5m
+        annotations:
+          summary: "LLM errors > 5/min"
+      - alert: BotDown
+        expr: up{job="concierge-bot"} == 0
+        for: 2m

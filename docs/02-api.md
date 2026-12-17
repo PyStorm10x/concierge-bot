@@ -10,7 +10,8 @@
 3. [Переменные окружения](#3-переменные-окружения)
 4. [Форматы данных](#4-форматы-данных)
 5. [Публичный API модулей](#5-публичный-api-модулей)
-6. [Исключения](#6-исключения)
+6. [Health endpoints](#health-endpoints)
+7. [Исключения](#6-исключения)
 
 ---
 
@@ -31,7 +32,8 @@ python -m concierge_bot.main run
 ```
 
 - Собирает зависимости (`build_context`), инициализирует схему БД (`create_all`),
-  прогревает модель эмбеддингов, запускает polling.
+  запускает polling и HTTP-сервер health-эндпоинтов на порту 8080 в одном
+  event loop.
 - Останавливается по `Ctrl+C` (SIGINT) или SIGTERM (где поддерживается).
 - Возвращает код `0` при корректном завершении.
 
@@ -73,6 +75,16 @@ python -m concierge_bot.main reset [-y|--yes] [--keep-cache]
 Удаляет: векторные чанки, историю запросов, метаданные документов и (по
 умолчанию) кэш. Печатает сводку. Код возврата `1`, если пользователь отменил.
 
+### `purge` — удаление старой истории
+
+```bash
+python -m concierge_bot.main purge
+```
+
+Удаляет записи `query_log` старше `PII_RETENTION_DAYS` (по умолчанию 90).
+Для cron: `0 3 * * * docker compose run --rm bot python -m concierge_bot.main purge`.
+Печатает `✅ Удалено записей старше N дн.: M`, код возврата `0`.
+
 ### Таблица команд
 
 | Команда | Назначение | Код возврата |
@@ -80,6 +92,7 @@ python -m concierge_bot.main reset [-y|--yes] [--keep-cache]
 | `run` | запустить бота | `0` |
 | `index <sources...>` | проиндексировать | `0` / `1` при ошибке |
 | `reset [-y] [--keep-cache]` | очистить данные | `0` / `1` при отмене |
+| `purge` | удалить старые записи `query_log` | `0` |
 
 ---
 
@@ -141,33 +154,30 @@ python -m concierge_bot.main reset [-y|--yes] [--keep-cache]
 | --- | --- |
 | `TELEGRAM_TOKEN` | токен бота от `@BotFather` |
 | `TELEGRAM_ADMIN_ID` | числовой Telegram ID администратора |
-| `OPENAI_API_KEY` | если `LLM_PROVIDER=openai` |
-| `GIGACHAT_API_KEY` | если `EMBEDDING_PROVIDER=gigachat` |
+| `GIGACHAT_CREDENTIALS` | `base64(client_id:client_secret)` из ЛК GigaChat |
 
 ### Полная таблица (со значениями по умолчанию)
 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `openai` | `openai` \| `ollama` |
-| `OPENAI_API_KEY` | — | ключ OpenAI |
-| `OPENAI_MODEL` | `gpt-4o-mini` | модель OpenAI |
-| `OPENAI_BASE_URL` | — | базовый URL прокси (необязательно) |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | адрес Ollama |
-| `OLLAMA_MODEL` | `llama3.1` | локальная модель |
-| `OLLAMA_TIMEOUT` | `60` | таймаут запроса, сек (1..300) |
-| `OLLAMA_THINK` | `false` | thinking-режим (для qwen3 и др.) |
-| `CB_FAILURE_THRESHOLD` | `3` | ошибок подряд до размыкания цепи LLM |
-| `CB_RECOVERY_TIMEOUT` | `600` | сек до пробного запроса |
-| `EMBEDDING_PROVIDER` | `gigachat` | `gigachat` \| `local` |
-| `GIGACHAT_API_KEY` | — | ключ GigaChat |
-| `GIGACHAT_MODEL` | `Embeddings` | модель GigaChat |
+| `GIGACHAT_CREDENTIALS` | — | `base64(client_id:client_secret)` |
+| `GIGACHAT_SCOPE` | `GIGACHAT_API_PERS` | scope OAuth GigaChat |
+| `GIGACHAT_AUTH_URL` | `https://ngw.devices.sberbank.ru:9443/api/v2/oauth` | OAuth URL |
+| `GIGACHAT_API_URL` | `https://gigachat.devices.sberbank.ru/api/v1` | базовый URL API |
+| `GIGACHAT_LLM_MODEL` | `GigaChat` | модель генерации |
+| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | модель эмбеддингов |
 | `GIGACHAT_VERIFY_SSL` | `true` | проверять TLS-сертификат |
-| `LOCAL_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | модель fastembed |
+| `GIGACHAT_TIMEOUT` | `60` | таймаут запроса, сек (1..300) |
+| `CB_FAILURE_THRESHOLD` | `3` | ошибок подряд до размыкания цепи |
+| `CB_RECOVERY_TIMEOUT` | `600` | сек до пробного запроса |
 | `VECTOR_BACKEND` | `local` | `local` \| `chroma` |
 | `VECTOR_STORE_PATH` | `./data/local_vectors.json` | путь локального бэкенда |
 | `CHROMA_PATH` | `./data/chroma` | путь встроенной ChromaDB |
 | `CHROMA_HOST` | — | если задан — ChromaDB по HTTP |
 | `CHROMA_PORT` | `8000` | порт ChromaDB по HTTP |
+| `UPLOAD_DIR` | `./data/uploads` | каталог загруженных файлов |
+| `MAX_UPLOAD_SIZE_MB` | `20` | максимальный размер файла, МБ (1..200) |
+| `ALLOWED_EXTENSIONS` | `.txt,.md,.pdf` | разрешённые расширения |
 | `RAG_TOP_K` | `5` | число чанков для поиска (1..20) |
 | `RAG_SIMILARITY_THRESHOLD` | `0.7` | порог уверенного совпадения (0..1) |
 | `RAG_FALLBACK_TO_LLM` | `true` | свободный ответ LLM при отсутствии в базе |
@@ -177,15 +187,17 @@ python -m concierge_bot.main reset [-y|--yes] [--keep-cache]
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/concierge_bot.db` | строка подключения БД |
 | `REDIS_URL` | `redis://localhost:6379/0` | строка подключения Redis |
 | `ANSWER_CACHE_TTL` | `3600` | TTL кэша ответов, сек (60..86400) |
-| `UPLOAD_DIR` | `./data/uploads` | каталог загруженных файлов |
 | `LOG_LEVEL` | `INFO` | уровень логирования |
 | `LOG_JSON` | `true` | JSON-логи в stdout |
-| `RATE_LIMIT_REQUESTS` | `10` | лимит запросов на окно |
+| `RATE_LIMIT_REQUESTS` | `10` | лимит запросов на окно (per-user) |
 | `RATE_LIMIT_WINDOW` | `60` | окно rate limit, сек (≥10) |
+| `GLOBAL_RATE_LIMIT_PER_MINUTE` | `120` | глобальный лимит запросов/мин |
+| `MAX_QUESTION_LENGTH` | `2000` | максимальная длина вопроса (50..10000) |
+| `PII_RETENTION_DAYS` | `90` | срок хранения `query_log`, дни (1..3650) |
 
-> **Fail-fast.** Некорректное значение (например, неизвестный провайдер или
-> отсутствующий обязательный ключ) приводит к завершению процесса на старте с
-> сообщением в `stderr`.
+> **Fail-fast.** Некорректное значение (например, `GIGACHAT_CREDENTIALS` не
+> `base64(client_id:secret)` или отсутствующий обязательный ключ) приводит к
+> завершению процесса на старте с сообщением в `stderr`.
 
 ---
 
@@ -318,12 +330,15 @@ class BotContext:
     indexing: IndexingService
     stats: StatsService
     rate_limiter: RateLimiter
+    global_limiter: RateLimiter
     cache: AnswerCache
     database: Database
     embedding_provider: EmbeddingProvider
+    llm: LlmClient
 ```
 
-Передаётся в обработчики как аргумент `ctx` (workflow data в aiogram).
+Передаётся в обработчики как аргумент `ctx` (workflow data в aiogram);
+экземпляр `Bot` доступен обработчикам как `bot` через `dp["bot"] = bot`.
 
 ### `services.conversation` (`concierge_bot/services/conversation.py`)
 
@@ -360,12 +375,16 @@ class AnswerCache:
 class RateLimiter:
     def __init__(self, redis_url: str, max_requests: int = 10, window_seconds: int = 60) -> None: ...
     async def is_allowed(self, user_id: str) -> bool: ...   # fail-open: True при ошибке
+    async def check_global(self) -> bool: ...               # глобальный лимит (__global_rate_limit__)
+    def is_degraded(self) -> bool: ...                      # Redis недоступен
     async def reset(self, user_id: str) -> None: ...
 ```
 
 Обе реализации используют внутренний `_RedisGate` — после ошибки соединения
 обращения к Redis пропускаются на 30 секунд (см.
-[ADR-0005](adr/0005-redis-fail-open-with-circuit.md)).
+[ADR-0005](adr/0005-redis-fail-open-with-circuit.md)). Для глобального лимита
+используется отдельный экземпляр `RateLimiter` (`GLOBAL_RATE_LIMIT_PER_MINUTE`,
+окно 60 с) с ключом `_GLOBAL_KEY = "__global_rate_limit__"`.
 
 ### `services.stats` (`concierge_bot/services/stats.py`)
 
@@ -392,9 +411,14 @@ class Database:
     async def list_documents(self) -> list[dict[str, Any]]: ...
     async def clear_all(self) -> dict[str, int]: ...   # {"queries": N, "documents": M}
     async def get_stats(self) -> dict[str, Any]: ...
+    async def ping(self) -> None: ...                  # SELECT 1 (для /readyz)
+    async def log_audit(self, admin_id: int, action: str,
+                        details: str = "", result: str = "ok") -> None: ...
+    async def purge_old_queries(self, days: int) -> int: ...  # удалено записей
 ```
 
 Все методы **устойчивы к недоступности БД** (логируют и не роняют бота).
+`log_audit` — fail-safe (ошибка записи не прерывает админ-команду).
 
 ### `rag.loaders` (`concierge_bot/rag/loaders.py`)
 
@@ -424,12 +448,14 @@ class EmbeddingProvider(Protocol):
     @property
     def dimension(self) -> int: ...
 
-def create_embedding_provider(provider: str, api_key: str | None = None,
-                              model_name: str = ..., verify_ssl: bool = True) -> EmbeddingProvider: ...
+class GigaChatEmbeddingProvider:
+    dimension: int = 1536
+    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+    async def aclose(self) -> None: ...
 ```
 
-Провайдеры: `GigaChatEmbeddingProvider` (dim 1536), `LocalEmbeddingProvider`
-(dim 384, fastembed, метод `warmup()`).
+Единственная реализация — `GigaChatEmbeddingProvider` (dim 1536, OAuth2 через
+`GigaChatAuth`, circuit breaker `gigachat-embeddings`).
 
 ### `rag.retriever` (`concierge_bot/rag/retriever.py`)
 
@@ -473,6 +499,42 @@ class CircuitBreaker:
 def create_llm_client(settings: Settings) -> LlmClient: ...
 ```
 
+### `llm.gigachat_auth` (`concierge_bot/llm/gigachat_auth.py`)
+
+```python
+class GigaChatAuth:
+    def __init__(self, credentials: str, scope: str = "GIGACHAT_API_PERS",
+                 auth_url: str = ..., timeout: float = 30.0,
+                 verify_ssl: bool = True) -> None: ...
+    async def get_token(self, force_refresh: bool = False) -> str: ...
+    def invalidate(self) -> None: ...
+    async def aclose(self) -> None: ...
+```
+
+OAuth2 `client_credentials`: `POST` на `auth_url` с `Authorization: Basic
+<GIGACHAT_CREDENTIALS>`, `RqUID`, form-urlencoded; кэширует токен с запасом
+30 секунд (`expires_at` в миллисекундах).
+
+### `llm.gigachat_client` (`concierge_bot/llm/gigachat_client.py`)
+
+```python
+class GigaChatClient:
+    def __init__(self, credentials: str, scope: str = ..., auth_url: str = ...,
+                 api_url: str = ..., model: str = "GigaChat",
+                 verify_ssl: bool = True, timeout: float = 60.0,
+                 circuit_breaker_threshold: int = 3,
+                 circuit_breaker_recovery: float = 600.0) -> None: ...
+    async def generate(self, prompt: str, context: str = "", *,
+                       system_prompt: str | None = None) -> str: ...
+    async def is_available(self) -> bool: ...
+    async def aclose(self) -> None: ...
+```
+
+`POST /chat/completions`, retry только на `LlmConnectionError` (5xx/сеть),
+`401` → сброс токена и один повтор, `429` → `LlmRateLimitError` без retry,
+circuit breaker `gigachat-llm`. Контекст оборачивается маркерами
+`<<<CONTEXT>>>` / `<<<END_CONTEXT>>>`.
+
 ### `bot.formatter` (`concierge_bot/bot/formatter.py`)
 
 ```python
@@ -483,6 +545,18 @@ def format_answer(answer: str, sources: list[str] | None = None, *,
 
 Конвертирует Markdown в HTML, ограничивает длину и формирует клавиатуру
 источников (см. [ADR-0008](adr/0008-single-pass-markdown-to-html.md)).
+
+---
+
+---
+
+## Health endpoints
+
+FastAPI, порт 8080 (в docker-compose проброшен).
+
+- `GET /healthz` → `200 {"status":"ok"}` — процесс жив.
+- `GET /readyz` → `200` или `503` — проверяет database, redis, gigachat.
+- `GET /metrics` → Prometheus text format.
 
 ---
 
@@ -498,6 +572,7 @@ RagAssistantError
 │   ├── LlmRateLimitError      # превышен лимит (HTTP 429)
 │   └── LlmResponseError       # некорректный ответ LLM
 ├── CircuitOpenError           # circuit breaker открыт
+├── GigaChatAuthError          # не удалось получить OAuth-токен GigaChat
 ├── EmbeddingError
 │   └── EmbeddingProviderError
 ├── VectorStoreError
