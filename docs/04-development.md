@@ -146,7 +146,7 @@ import asyncio
 from concierge_bot.rag.chunking import chunk_document
 from concierge_bot.rag.loaders import Document
 
-doc = Document(content="Абзац. "*200, source="t.txt", doc_type="text")
+doc = Document(content="Абзац. " * 200, source="t.txt", doc_type="text")
 chunks = chunk_document(doc, chunk_size=100, chunk_overlap=10)
 print(len(chunks), chunks[0].text[:50])
 ```
@@ -187,12 +187,13 @@ tests/
 import pytest
 from concierge_bot.bot.formatter import format_answer_text
 
+
 def test_bold():
     assert "<b>важно</b>" in format_answer_text("**важно**")
 
+
 @pytest.mark.asyncio
-async def test_async():
-    ...  # asyncio_mode = "strict" — нужен явный маркер
+async def test_async(): ...  # asyncio_mode = "strict" — нужен явный маркер
 ```
 
 Тесты находятся **рядом** с соответствующим модулем пакета: изменили
@@ -306,7 +307,7 @@ async def compute(text: str) -> Result:
 Благодаря Protocol-интерфейсам и фабрикам новые реализации добавляются без
 правок ядра.
 
-GigaChat — единственный провайдер. При необходимости добавить другого —
+LLM — GigaChat; embeddings — локально (fastembed). При необходимости добавить другого —
 реализуйте `LlmClient` и `EmbeddingProvider` Protocol'ы из `llm/base.py` и
 `rag/embeddings.py`.
 
@@ -348,6 +349,7 @@ GigaChat — единственный провайдер. При необход�
 ```python
 from aiogram import F
 from aiogram.filters import Command
+
 
 @router.message(Command("mysuper"))
 async def cmd_mysuper(message: Message, ctx: BotContext) -> None:

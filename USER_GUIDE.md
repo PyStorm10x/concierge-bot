@@ -203,15 +203,21 @@ RAG_FALLBACK_TO_LLM=false
 
 ## 9. Как переключить модель
 
-Оба провайдера — GigaChat, поэтому переключение сводится к выбору модели
-в `.env`:
+LLM переключается через `GIGACHAT_LLM_MODEL`, эмбеддинги — через
+`EMBEDDING_MODEL` и `EMBEDDING_DIM` (локальная модель по умолчанию:
+`intfloat/multilingual-e5-large`, 1024 dim).
 
 ```env
 GIGACHAT_LLM_MODEL=GigaChat           # или GigaChat-Pro / GigaChat-Max
-GIGACHAT_EMBEDDING_MODEL=Embeddings
+
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=intfloat/multilingual-e5-large
+EMBEDDING_DIM=1024
 ```
 
-После изменения — `docker compose up -d bot` (rolling restart).
+После изменения — `docker compose up -d bot` (rolling restart). Локальная
+модель скачивается один раз при первом запуске (~2.2 ГБ). При смене модели
+нужна переиндексация `/reindex`.
 
 ---
 
@@ -222,4 +228,5 @@ GIGACHAT_EMBEDDING_MODEL=Embeddings
   `/clearcache`, `/reset`.
 - Наполнение: 5–30 структурированных документов (20 КБ – 5 МБ) — хороший старт.
 - Ответ формируется **только** по базе знаний; иначе — передача оператору.
-- GigaChat-эмбеддинги работают в облаке — ничего скачивать не нужно.
+- Эмбеддинги считаются локально (fastembed): модель скачивается один раз при
+  первом запуске (~2.2 ГБ), индексация работает без GigaChat.

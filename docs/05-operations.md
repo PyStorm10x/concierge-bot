@@ -133,7 +133,7 @@ CHROMA_PORT=8000
 LOG_JSON=true
 LOG_LEVEL=INFO
 
-# GigaChat (единственный провайдер LLM и эмбеддингов)
+# GigaChat (LLM); embeddings — локально (fastembed)
 GIGACHAT_CREDENTIALS=base64(client_id:client_secret)
 GIGACHAT_SCOPE=GIGACHAT_API_PERS
 GIGACHAT_LLM_MODEL=GigaChat

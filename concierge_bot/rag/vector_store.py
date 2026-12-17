@@ -15,7 +15,10 @@ import asyncio
 import logging
 from typing import Any
 
-from concierge_bot.app.exceptions import VectorStoreConnectionError
+from concierge_bot.app.exceptions import (
+    VectorStoreConnectionError,
+    VectorStoreError,
+)
 from concierge_bot.rag.embeddings import EmbeddingProvider
 
 logger = logging.getLogger(__name__)
@@ -108,13 +111,21 @@ class VectorStore:
 
         embeddings = await provider.embed(texts)
 
-        await asyncio.to_thread(
-            collection.upsert,
-            ids=ids,
-            documents=texts,
-            embeddings=embeddings,
-            metadatas=metadatas or [{} for _ in texts],
-        )
+        try:
+            await asyncio.to_thread(
+                collection.upsert,
+                ids=ids,
+                documents=texts,
+                embeddings=embeddings,
+                metadatas=metadatas or [{} for _ in texts],
+            )
+        except Exception as exc:
+            if "dimension" in str(exc).lower():
+                raise VectorStoreError(
+                    "Размерность эмбеддингов изменилась: модель изменилась, "
+                    "выполните /reindex"
+                ) from exc
+            raise
 
         total = await asyncio.to_thread(collection.count)
         logger.info("Добавлено %d документов в ChromaDB (всего: %d)", len(texts), total)
@@ -142,7 +153,7 @@ class VectorStore:
         if count == 0:
             return []
 
-        query_embedding = (await provider.embed([query]))[0]
+        query_embedding = await provider.embed_query(query)
 
         kwargs: dict[str, Any] = {
             "query_embeddings": [query_embedding],

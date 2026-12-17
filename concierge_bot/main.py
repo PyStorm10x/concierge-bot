@@ -21,7 +21,7 @@ from concierge_bot.bot.context import BotContext
 from concierge_bot.bot.main import run_bot
 from concierge_bot.llm.base import LlmClient
 from concierge_bot.llm.factory import create_llm_client
-from concierge_bot.rag.embeddings import GigaChatEmbeddingProvider
+from concierge_bot.rag.embeddings import create_embedding_provider
 from concierge_bot.rag.indexing import IndexingService
 from concierge_bot.rag.retriever import Retriever
 from concierge_bot.rag.store_factory import create_vector_store
@@ -55,18 +55,24 @@ def _ensure_data_dirs(settings: Settings) -> None:
             logger.warning("Не удалось создать каталог %s: %s", directory, exc)
 
 
+class _DisabledLlmClient:
+    """Заглушка LLM для команд, которым не нужна генерация (index/reset/purge)."""
+
+    async def generate(
+        self, prompt: str, context: str = "", *, system_prompt: str | None = None
+    ) -> str:
+        raise RuntimeError("GIGACHAT_CREDENTIALS не задан")
+
+    async def is_available(self) -> bool:
+        return False
+
+    async def aclose(self) -> None:
+        return None
+
+
 def build_context(settings: Settings, llm_client: LlmClient) -> BotContext:
     """Собирает все зависимости приложения."""
-    embedding_provider = GigaChatEmbeddingProvider(
-        credentials=settings.gigachat_credentials.get_secret_value(),
-        scope=settings.gigachat_scope,
-        auth_url=settings.gigachat_auth_url,
-        api_url=settings.gigachat_api_url,
-        model=settings.gigachat_embedding_model,
-        verify_ssl=settings.gigachat_verify_ssl,
-        cb_threshold=settings.cb_failure_threshold,
-        cb_recovery=settings.cb_recovery_timeout,
-    )
+    embedding_provider = create_embedding_provider(settings)
 
     vector_store = create_vector_store(settings, embedding_provider)
     retriever = Retriever(
@@ -141,6 +147,26 @@ async def _run_index(ctx: BotContext, sources: list[str]) -> int:
     return exit_code
 
 
+async def _warmup_embeddings(ctx: BotContext) -> None:
+    """Заранее загружает модель эмбеддингов (скачивание при первом запуске)."""
+    warmup = getattr(ctx.embedding_provider, "warmup", None)
+    if warmup is None:
+        return
+    logger.info(
+        "Загрузка модели эмбеддингов (при первом запуске может занять "
+        "несколько минут — скачивается ~90–500 МБ)..."
+    )
+    try:
+        await warmup()
+        logger.info("Модель эмбеддингов готова")
+    except Exception as exc:  # pragma: no cover - зависит от сети/диска
+        logger.warning(
+            "Не удалось прогреть модель эмбеддингов: %s "
+            "(будет загружена при первом запросе)",
+            exc,
+        )
+
+
 def _configure_console() -> None:
     """Делает вывод CLI устойчивым к непечатаемым символам.
 
@@ -198,17 +224,36 @@ async def _amain(args: argparse.Namespace) -> int:
         vector_db_desc = f"local({settings.vector_store_path})"
     else:
         vector_db_desc = f"ChromaDB({settings.chroma_path})"
+    if settings.embedding_provider == "gigachat":
+        embedding_desc = f"GigaChat({settings.gigachat_embedding_model})"
+    else:
+        embedding_desc = f"local({settings.embedding_model})"
     logger.info(
-        "Запуск: LLM=GigaChat(%s), embeddings=GigaChat(%s), vector_db=%s",
+        "Запуск: LLM=GigaChat(%s), embeddings=%s, vector_db=%s",
         settings.gigachat_llm_model,
-        settings.gigachat_embedding_model,
+        embedding_desc,
         vector_db_desc,
     )
 
-    llm_client = create_llm_client(settings)
+    if args.command == "run" and settings.gigachat_credentials is None:
+        print(
+            "Некорректная конфигурация: GIGACHAT_CREDENTIALS обязателен "
+            "для команды run",
+            file=sys.stderr,
+        )
+        return 1
+
+    llm_client: LlmClient
+    if settings.gigachat_credentials is not None:
+        llm_client = create_llm_client(settings)
+    else:
+        llm_client = _DisabledLlmClient()
     ctx = build_context(settings, llm_client)
     _ensure_data_dirs(settings)
     await ctx.database.init_models()
+
+    if args.command in ("run", "index"):
+        await _warmup_embeddings(ctx)
 
     try:
         if args.command == "index":

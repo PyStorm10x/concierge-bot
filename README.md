@@ -17,7 +17,7 @@ Telegram-бот поддержки клиентов на базе **RAG** (Retri
 > Типовые инциденты — [docs/07-runbook.md](docs/07-runbook.md),
 > цели надёжности — [docs/SLOs.md](docs/SLOs.md).
 
-**LLM и эмбеддинги: GigaChat (единственный провайдер).**
+**LLM — GigaChat (облако); embeddings — локально (fastembed).**
 
 ## Возможности
 
@@ -28,7 +28,8 @@ Telegram-бот поддержки клиентов на базе **RAG** (Retri
 - Инкрементальное обновление индекса (без полной переиндексации).
 - Кэширование ответов и rate limiting через **Redis** (per-user и глобальный
   лимит, fail-open при недоступности Redis).
-- Circuit breaker для GigaChat LLM и эмбеддингов.
+- Circuit breaker для GigaChat LLM; локальные embeddings без зависимости
+  от внешнего API.
 - Векторная БД: **ChromaDB** (по HTTP или встроенная) либо локальный JSON-бэкенд.
 - История запросов, метаданные документов и `audit_log` в **PostgreSQL**
   (или SQLite для разработки).
@@ -60,7 +61,9 @@ concierge_bot/                 # корень проекта
 │   ├── rag/
 │   │   ├── loaders.py       # текст / PDF / URL
 │   │   ├── chunking.py      # чанкинг с перекрытием
-│   │   ├── embeddings.py    # GigaChatEmbeddingProvider
+│   │   ├── embeddings.py    # LocalEmbeddingProvider (fastembed; e5:
+│   │   │                    #   embed=passage:, embed_query=query:) +
+│   │   │                    #   GigaChatEmbeddingProvider + фабрика
 │   │   ├── store_protocol.py # интерфейс векторного хранилища
 │   │   ├── vector_store.py  # ChromaDB (async-обёртка)
 │   │   ├── local_store.py   # локальный бэкенд (без нативных сборок)
@@ -222,17 +225,25 @@ python -m concierge_bot.main run
 Чтобы очистить только историю запросов, не трогая базу знаний, удалите файл
 SQLite `data/concierge_bot.db`.
 
-## Как переключить модель GigaChat
+## Как переключить модель
 
-GigaChat — единственный провайдер LLM и эмбеддингов, поэтому переключение
-сводится к выбору модели в `.env`:
+LLM переключается через `GIGACHAT_LLM_MODEL`, эмбеддинги — через
+`EMBEDDING_MODEL` и `EMBEDDING_DIM` (локальная модель по умолчанию:
+`intfloat/multilingual-e5-large`, 1024 dim).
 
 ```dotenv
 GIGACHAT_LLM_MODEL=GigaChat           # или GigaChat-Pro / GigaChat-Max
-GIGACHAT_EMBEDDING_MODEL=Embeddings
+
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=intfloat/multilingual-e5-large
+EMBEDDING_DIM=1024
 ```
 
-После изменения — `docker compose up -d bot` (rolling restart).
+После изменения — `docker compose up -d bot` (rolling restart). При смене
+модели эмбеддингов размерности меняется — нужна переиндексация (`/reindex`).
+Модель e5 требует префиксов (`passage: ` для документов, `query: ` для
+запросов) — они добавляются автоматически, менять вручную не нужно. При
+первом запуске модель скачивается один раз (~2.2 ГБ).
 
 ## Как защищены ключи
 
@@ -299,9 +310,12 @@ alembic revision --autogenerate -m "msg"
 | `GIGACHAT_AUTH_URL` | `https://ngw.devices.sberbank.ru:9443/api/v2/oauth` | OAuth URL |
 | `GIGACHAT_API_URL` | `https://gigachat.devices.sberbank.ru/api/v1` | Базовый URL API |
 | `GIGACHAT_LLM_MODEL` | `GigaChat` | Модель генерации |
-| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | Модель эмбеддингов |
+| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | Модель эмбеддингов GigaChat |
 | `GIGACHAT_VERIFY_SSL` | `true` | Проверять TLS-сертификат |
 | `GIGACHAT_TIMEOUT` | `60` | Таймаут запроса к GigaChat, сек |
+| `EMBEDDING_PROVIDER` | `local` | Провайдер эмбеддингов: `local` или `gigachat` |
+| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-large` | Модель локальных эмбеддингов (fastembed) |
+| `EMBEDDING_DIM` | `1024` | Размерность векторов (должна совпадать с моделью) |
 | `CB_FAILURE_THRESHOLD` | `3` | Порог ошибок circuit breaker |
 | `CB_RECOVERY_TIMEOUT` | `600` | Пауза перед half-open, сек |
 | `VECTOR_BACKEND` | `local` | Бэкенд: `local` или `chroma` |

@@ -37,12 +37,23 @@ class TestSettings:
                 GIGACHAT_CREDENTIALS="Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ=",
             )
 
-    def test_missing_credentials_raises(self, env_values):
-        """GIGACHAT_CREDENTIALS обязателен."""
+    def test_missing_credentials_allowed_for_local_embeddings(self, env_values):
+        """GIGACHAT_CREDENTIALS необязателен для локальных эмбеддингов."""
+        values = dict(env_values)
+        values.pop("GIGACHAT_CREDENTIALS")
+        settings = Settings(_env_file=None, **values)
+        assert settings.embedding_provider == "local"
+        assert settings.gigachat_credentials is None
+
+    def test_missing_credentials_raises_for_gigachat_embeddings(self, env_values):
+        """GIGACHAT_CREDENTIALS обязателен при EMBEDDING_PROVIDER=gigachat."""
         values = dict(env_values)
         values.pop("GIGACHAT_CREDENTIALS")
         with pytest.raises(ValidationError):
-            Settings(_env_file=None, **values)
+            Settings(
+                _env_file=None,
+                **{**values, "EMBEDDING_PROVIDER": "gigachat"},
+            )
 
     def test_invalid_credentials_not_base64_raises(self, env_values):
         """GIGACHAT_CREDENTIALS должен быть валидным base64."""

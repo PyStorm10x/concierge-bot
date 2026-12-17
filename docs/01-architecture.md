@@ -30,8 +30,8 @@
   общими знаниями LLM с явной пометкой, либо передаёт вопрос оператору.
 - **Инкрементальная база знаний.** Документы (`.txt`, `.md`, `.pdf`, URL)
   индексируются и обновляются поштучно, без полной переиндексации.
-- **GigaChat — единственный провайдер.** LLM и эмбеддинги работают через
-  GigaChat; векторное хранилище (ChromaDB/локальное) выбирается через `.env`.
+- **Гибридная архитектура.** embeddings — локально (fastembed), GigaChat —
+  только LLM; векторное хранилище (ChromaDB/локальное) выбирается через `.env`.
 - **Устойчивость.** Недоступность LLM, Redis или БД не «роняет» бота
   (см. [Надёжность](#9-надёжность-и-деградация)).
 
@@ -51,7 +51,8 @@ flowchart LR
     Bot -->|ответ, уведомление| Client
     Bot -->|ответ, уведомление| Admin
 
-    Bot -->|OAuth2 + генерация| LLM[(GigaChat API: LLM + Embeddings)]
+    Bot -->|OAuth2 + генерация| LLM[(GigaChat API: LLM)]
+    Bot -->|эмбеддинги локально| EMB[(fastembed)]
     Bot -->|векторы| VDB[(Векторное хранилище)]
     Bot -->|кэш, лимиты| Redis[(Redis)]
     Bot -->|история, метаданные, аудит| DB[(PostgreSQL / SQLite)]
@@ -67,7 +68,7 @@ flowchart LR
 
 | Зависимость | Назначение | При сбое |
 | --- | --- | --- |
-| **GigaChat** | Генерация ответов и эмбеддинги | Circuit breaker → fallback оператору |
+| **GigaChat** | Генерация ответов (LLM) | Circuit breaker → fallback оператору |
 | **PostgreSQL / SQLite** | `query_log`, `document_meta`, `audit_log` | Fail-safe: история не пишется, ответы работают |
 | **Redis** | Кэш ответов и rate limiting | Fail-open: кэш и лимиты отключаются |
 | **ChromaDB** (или local JSON) | Векторное хранилище | Fallback оператору |
@@ -208,7 +209,7 @@ app/        (инфраструктура: конфиг, исключения, �
   (кэш → retriever → kb/kb_weak/llm/operator), `cache.py` реализует Redis-кэш
   и rate limiter с fail-open `_RedisGate`, `stats.py` — статистику для админки.
 - **rag/** — работа со знаниями: загрузчики (`loaders.py`), чанкинг,
-  эмбеддинги GigaChat, векторное хранилище (ChromaDB или локальный JSON),
+  эмбеддинги локально (fastembed), векторное хранилище (ChromaDB или локальный JSON),
   retriever с порогом similarity, промпты и индексация.
 - **llm/** — интеграция с GigaChat: `GigaChatAuth` получает и кэширует OAuth2-токен,
   `GigaChatClient` выполняет chat completions с retry и circuit breaker,
@@ -225,7 +226,7 @@ app/        (инфраструктура: конфиг, исключения, �
 
 ```
 main.build_context()
-  ├── GigaChatEmbeddingProvider(...)   → EmbeddingProvider
+  ├── create_embedding_provider(...)   → EmbeddingProvider (local/GigaChat)
   ├── create_vector_store(...)         → VectorStoreProtocol
   ├── Retriever(...)
   ├── AnswerCache(...) / RateLimiter(...) / RateLimiter(global)
@@ -429,13 +430,13 @@ erDiagram
 | Зависимость | При сбое | Механизм |
 | --- | --- | --- |
 | **LLM (GigaChat)** | Ответ-заглушка «передаю оператору», админ получает уведомление | Circuit breaker (`gigachat-llm`) + retry + обработка в `ConversationService` |
-| **Эмбеддинги (GigaChat)** | `retrieve()` бросает `CircuitOpenError`/`EmbeddingError` → fallback оператору | Circuit breaker (`gigachat-embeddings`) + try/except в `ConversationService` |
+| **Эмбеддинги (локально, fastembed)** | `retrieve()` бросает `EmbeddingError` → fallback оператору | try/except в `ConversationService` |
 | **Redis** | Кэш и rate limit отключаются (fail-open) | «Предохранитель» `_RedisGate` в `services/cache.py` |
 | **БД** | История не пишется, остальное работает | try/except в `storage/repository.py` |
 | **Векторное хранилище** | Ответить не получится → fallback | try/except + fallback в `ConversationService` |
 | **Telegram API (разметка)** | Ответ отправляется без `parse_mode` | fallback в `bot/handlers.py` |
 
-### Circuit breaker (LLM и эмбеддинги)
+### Circuit breaker (LLM)
 
 Конечный автомат в `concierge_bot/llm/base.py`:
 
@@ -491,7 +492,7 @@ RAG, БД, Redis, логирование, rate limiting, лимиты загру
 | Что расширяем | Интерфейс | Где выбрать | Как добавить |
 | --- | --- | --- | --- |
 | LLM | `LlmClient` (`llm/base.py`) | `llm/factory.py` | новый класс + ветка в фабрике (сейчас единственная реализация — `GigaChatClient`) |
-| Эмбеддинги | `EmbeddingProvider` (`rag/embeddings.py`) | `build_context()` | новый класс, реализующий Protocol (сейчас — `GigaChatEmbeddingProvider`) |
+| Эмбеддинги | `EmbeddingProvider` (`rag/embeddings.py`) | `create_embedding_provider()` | новый класс, реализующий Protocol (сейчас — `LocalEmbeddingProvider` / `GigaChatEmbeddingProvider`) |
 | Векторное хранилище | `VectorStoreProtocol` (`rag/store_protocol.py`) | `rag/store_factory.py` | новый бэкенд + ветка |
 | Загрузчики документов | `DocumentLoader` (`rag/loaders.py`) | `get_loader` | новый загрузчик по расширению |
 
@@ -528,7 +529,7 @@ concierge_bot/concierge_bot/
 ├── rag/
 │   ├── loaders.py          # txt / md / pdf / url
 │   ├── chunking.py         # чанкинг с перекрытием
-│   ├── embeddings.py       # GigaChatEmbeddingProvider
+│   ├── embeddings.py       # LocalEmbeddingProvider / GigaChatEmbeddingProvider + фабрика
 │   ├── store_protocol.py   # интерфейс векторного хранилища
 │   ├── vector_store.py     # ChromaDB
 │   ├── local_store.py      # локальный JSON-бэкенд
@@ -554,7 +555,7 @@ concierge_bot/concierge_bot/
 
 - [ADR-0001: RAG вместо fine-tuning](adr/0001-rag-instead-of-finetuning.md)
 - [ADR-0002: Абстракция векторного хранилища](adr/0002-vector-store-abstraction.md)
-- [ADR-0003: GigaChat — единственный провайдер](adr/0003-gigachat-only.md)
+- [ADR-0003: Гибрид — GigaChat LLM, локальные embeddings](adr/0003-hybrid-llm-cloud-embeddings-local.md)
 - [ADR-0004: Circuit breaker для LLM](adr/0004-circuit-breaker-for-llm.md)
 - [ADR-0005: Redis fail-open с circuit](adr/0005-redis-fail-open-with-circuit.md)
 - [ADR-0006: Telegram long polling](adr/0006-telegram-long-polling.md)

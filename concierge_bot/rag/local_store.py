@@ -19,6 +19,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from concierge_bot.app.exceptions import VectorStoreError
 from concierge_bot.rag.embeddings import EmbeddingProvider
 
 logger = logging.getLogger(__name__)
@@ -83,6 +84,14 @@ class LocalVectorStore:
         provider = self._require_provider()
         await asyncio.to_thread(self._load)
         embeddings = await provider.embed(texts)
+        if self._records and embeddings:
+            existing_dim = len(next(iter(self._records.values()))["embedding"])
+            new_dim = len(embeddings[0])
+            if existing_dim != new_dim:
+                raise VectorStoreError(
+                    f"Размерность эмбеддингов изменилась ({existing_dim} → "
+                    f"{new_dim}): модель изменилась, выполните /reindex"
+                )
         metas = metadatas or [{} for _ in texts]
 
         for i, chunk_id in enumerate(ids):
@@ -111,7 +120,7 @@ class LocalVectorStore:
         if not self._records:
             return []
 
-        query_embedding = (await provider.embed([query]))[0]
+        query_embedding = await provider.embed_query(query)
 
         scored: list[tuple[float, dict[str, Any]]] = []
         for record in self._records.values():

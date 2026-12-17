@@ -16,6 +16,7 @@ dependencies = [
     "tenacity>=9,<10",
     "pypdf>=4.0,<5",
     "beautifulsoup4>=4.12,<5",
+    "fastembed>=0.4,<1",
     "sqlalchemy[asyncio]>=2.0,<3",
     "asyncpg>=0.30,<1",
     "aiosqlite>=0.20,<1",
@@ -96,6 +97,8 @@ module = [
     "aiogram.*",
     "bs4",
     "bs4.*",
+    "fastembed",
+    "fastembed.*",
 ]
 ignore_missing_imports = true
 

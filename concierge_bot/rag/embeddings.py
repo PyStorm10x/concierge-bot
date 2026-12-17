@@ -1,13 +1,15 @@
-"""Асинхронный протокол и GigaChat-реализация эмбеддингов.
+"""Асинхронный протокол и реализации эмбеддингов.
 
-GigaChat — единственный провайдер эмбеддингов. OAuth-аутентификация
-вынесена в общий ``GigaChatAuth``.
+Поддерживаемые провайдеры:
+- local — fastembed (по умолчанию; дёшево, офлайн, приватность);
+- gigachat — облачный GigaChat API (опция; OAuth через ``GigaChatAuth``).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import httpx
 
@@ -17,6 +19,9 @@ from concierge_bot.app.exceptions import (
 )
 from concierge_bot.llm.base import CircuitBreaker
 from concierge_bot.llm.gigachat_auth import GigaChatAuth
+
+if TYPE_CHECKING:
+    from concierge_bot.app.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +43,22 @@ class EmbeddingProvider(Protocol):
         """
         ...
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Получает эмбеддинг поискового запроса.
+
+        По умолчанию — ``embed([text])[0]`` (симметричная модель).
+        """
+        return (await self.embed([text]))[0]
+
     @property
     def dimension(self) -> int:
         """Размерность эмбеддингов."""
         ...
+
+
+def _apply_prefix(texts: list[str], prefix: str) -> list[str]:
+    """Добавляет префикс к каждому тексту (чистая функция)."""
+    return [f"{prefix}{text}" for text in texts]
 
 
 class GigaChatEmbeddingProvider:
@@ -132,6 +149,10 @@ class GigaChatEmbeddingProvider:
         result = await self._breaker.call(self._embed_inner, texts)
         return cast(list[list[float]], result)
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Эмбеддинг запроса: GigaChat симметричен, префиксы не нужны."""
+        return (await self.embed([text]))[0]
+
     async def _embed_inner(self, texts: list[str]) -> list[list[float]]:
         """Внутренняя логика получения эмбеддингов (с обновлением токена)."""
         try:
@@ -169,3 +190,109 @@ class GigaChatEmbeddingProvider:
             await self._client.aclose()
             self._client = None
         await self._auth.aclose()
+
+
+class LocalEmbeddingProvider:
+    """Локальный провайдер эмбеддингов через fastembed.
+
+    Инференс синхронный, поэтому выполняется в отдельном потоке.
+    Модель загружается лениво (при первом вызове или ``warmup``).
+    """
+
+    # Префиксы асимметричной модели e5 (fastembed их не добавляет сам).
+    PASSAGE_PREFIX = "passage: "
+    QUERY_PREFIX = "query: "
+
+    def __init__(
+        self,
+        model_name: str = "intfloat/multilingual-e5-large",
+        dimension: int = 1024,
+    ) -> None:
+        self._model_name = model_name
+        self._dimension = dimension
+        self._model: Any = None
+
+    def _load_model(self) -> Any:
+        if self._model is None:
+            try:
+                from fastembed import TextEmbedding
+            except ImportError as exc:
+                raise EmbeddingProviderError(
+                    "fastembed не установлен. Установите: pip install fastembed"
+                ) from exc
+            self._model = TextEmbedding(model_name=self._model_name)
+        return self._model
+
+    async def warmup(self) -> None:
+        """Заранее загружает модель (скачивание при первом запуске)."""
+        await asyncio.to_thread(self._load_model)
+
+    def _embed_sync(self, texts: list[str]) -> list[list[float]]:
+        model = self._load_model()
+        embeddings = list(model.embed(texts))
+        return [emb.tolist() for emb in embeddings]
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Эмбеддинги документов: к каждому тексту добавляется ``passage: ``."""
+        if not texts:
+            return []
+        prefixed = _apply_prefix(texts, self.PASSAGE_PREFIX)
+        try:
+            return await asyncio.to_thread(self._embed_sync, prefixed)
+        except EmbeddingProviderError:
+            raise
+        except Exception as exc:
+            raise EmbeddingProviderError(
+                f"Ошибка локальных эмбеддингов: {exc}"
+            ) from exc
+
+    async def embed_query(self, text: str) -> list[float]:
+        """Эмбеддинг запроса: к тексту добавляется ``query: ``."""
+        prefixed = _apply_prefix([text], self.QUERY_PREFIX)
+        try:
+            vectors = await asyncio.to_thread(self._embed_sync, prefixed)
+        except EmbeddingProviderError:
+            raise
+        except Exception as exc:
+            raise EmbeddingProviderError(
+                f"Ошибка локальных эмбеддингов: {exc}"
+            ) from exc
+        return vectors[0]
+
+    @property
+    def dimension(self) -> int:
+        return self._dimension
+
+
+def create_embedding_provider(settings: Settings) -> EmbeddingProvider:
+    """Создаёт провайдера эмбеддингов по настройке ``EMBEDDING_PROVIDER``."""
+    if settings.embedding_provider == "gigachat":
+        credentials = settings.gigachat_credentials
+        if credentials is None:
+            raise EmbeddingProviderError(
+                "EMBEDDING_PROVIDER=gigachat, но GIGACHAT_CREDENTIALS не установлен"
+            )
+        logger.info(
+            "Создан GigaChat Embedding провайдер (модель=%s)",
+            settings.gigachat_embedding_model,
+        )
+        return GigaChatEmbeddingProvider(
+            credentials=credentials.get_secret_value(),
+            scope=settings.gigachat_scope,
+            auth_url=settings.gigachat_auth_url,
+            api_url=settings.gigachat_api_url,
+            model=settings.gigachat_embedding_model,
+            verify_ssl=settings.gigachat_verify_ssl,
+            cb_threshold=settings.cb_failure_threshold,
+            cb_recovery=settings.cb_recovery_timeout,
+        )
+
+    logger.info(
+        "Создан Local Embedding провайдер (модель=%s, dim=%s)",
+        settings.embedding_model,
+        settings.embedding_dim,
+    )
+    return LocalEmbeddingProvider(
+        model_name=settings.embedding_model,
+        dimension=settings.embedding_dim,
+    )

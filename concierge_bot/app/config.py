@@ -1,6 +1,6 @@
 """Конфигурация приложения на основе переменных окружения.
 
-GigaChat — единственный провайдер LLM и эмбеддингов.
+LLM — GigaChat; эмбеддинги — локальные (fastembed) или GigaChat (опция).
 """
 
 from __future__ import annotations
@@ -37,9 +37,15 @@ class Settings(BaseSettings):
         description="Telegram ID администратора для панели управления"
     )
 
-    # ── GigaChat (единственный провайдер LLM и эмбеддингов) ───────
+    # ── Эмбеддинги ────────────────────────────────────────────────
+    # local — fastembed (по умолчанию), gigachat — облачный API.
+    embedding_provider: Literal["local", "gigachat"] = "local"
+    embedding_model: str = "intfloat/multilingual-e5-large"
+    embedding_dim: int = Field(default=1024, ge=1)
+
+    # ── GigaChat (LLM; опционально эмбеддинги) ────────────────────
     # base64(client_id:secret) — копируется из личного кабинета GigaChat.
-    gigachat_credentials: SecretStr
+    gigachat_credentials: SecretStr | None = None
     gigachat_scope: str = "GIGACHAT_API_PERS"
     gigachat_auth_url: str = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     gigachat_api_url: str = "https://gigachat.devices.sberbank.ru/api/v1"
@@ -123,7 +129,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_provider_keys(self) -> Settings:
-        """Проверяет формат GIGACHAT_CREDENTIALS: base64(client_id:secret)."""
+        """Проверяет формат GIGACHAT_CREDENTIALS: base64(client_id:secret).
+
+        Учётные данные необязательны для локальных эмбеддингов (команда
+        ``index``), но обязательны при ``EMBEDDING_PROVIDER=gigachat``.
+        """
+        if self.gigachat_credentials is None:
+            if self.embedding_provider == "gigachat":
+                raise ValueError(
+                    "EMBEDDING_PROVIDER=gigachat, но GIGACHAT_CREDENTIALS не установлен"
+                )
+            return self
         raw = self.gigachat_credentials.get_secret_value().strip()
         try:
             decoded = base64.b64decode(raw, validate=True).decode("utf-8")

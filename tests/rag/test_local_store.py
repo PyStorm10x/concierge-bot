@@ -13,6 +13,9 @@ class FakeEmbedding:
     async def embed(self, texts: list[str]) -> list[list[float]]:
         return [[float(len(text)), 1.0, 0.0] for text in texts]
 
+    async def embed_query(self, text: str) -> list[float]:
+        return (await self.embed([text]))[0]
+
     @property
     def dimension(self) -> int:
         return 3

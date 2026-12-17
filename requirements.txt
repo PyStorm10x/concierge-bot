@@ -12,6 +12,7 @@ tenacity>=9,<10
 # RAG
 pypdf>=4.0,<5
 beautifulsoup4>=4.12,<5
+fastembed>=0.4,<1
 
 # Хранилище и кэш
 sqlalchemy[asyncio]>=2.0,<3

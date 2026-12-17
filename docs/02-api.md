@@ -165,7 +165,10 @@ python -m concierge_bot.main purge
 | `GIGACHAT_AUTH_URL` | `https://ngw.devices.sberbank.ru:9443/api/v2/oauth` | OAuth URL |
 | `GIGACHAT_API_URL` | `https://gigachat.devices.sberbank.ru/api/v1` | базовый URL API |
 | `GIGACHAT_LLM_MODEL` | `GigaChat` | модель генерации |
-| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | модель эмбеддингов |
+| `GIGACHAT_EMBEDDING_MODEL` | `Embeddings` | модель эмбеддингов GigaChat (при `EMBEDDING_PROVIDER=gigachat`) |
+| `EMBEDDING_PROVIDER` | `local` | провайдер эмбеддингов: `local` \| `gigachat` |
+| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-large` | модель локальных эмбеддингов (fastembed) |
+| `EMBEDDING_DIM` | `1024` | размерность векторов (должна совпадать с моделью) |
 | `GIGACHAT_VERIFY_SSL` | `true` | проверять TLS-сертификат |
 | `GIGACHAT_TIMEOUT` | `60` | таймаут запроса, сек (1..300) |
 | `CB_FAILURE_THRESHOLD` | `3` | ошибок подряд до размыкания цепи |
@@ -208,10 +211,10 @@ python -m concierge_bot.main purge
 ```python
 @dataclass(frozen=True, slots=True)
 class Document:
-    content: str                 # текст документа
-    source: str                  # путь к файлу или URL
-    doc_type: str                # "text" | "pdf" | "url"
-    metadata: dict[str, Any]     # напр. {"filename": ..., "pages": ...}
+    content: str  # текст документа
+    source: str  # путь к файлу или URL
+    doc_type: str  # "text" | "pdf" | "url"
+    metadata: dict[str, Any]  # напр. {"filename": ..., "pages": ...}
     chunk_id: int = 0
 ```
 
@@ -235,7 +238,7 @@ class IndexingResult:
     source: str
     doc_type: str
     chunks_indexed: int
-    replaced: bool   # были ли удалены прежние чанки источника
+    replaced: bool  # были ли удалены прежние чанки источника
 ```
 
 ### Результат поиска (`rag/retriever.py`)
@@ -245,14 +248,15 @@ class IndexingResult:
 class RetrievedChunk:
     text: str
     source: str
-    distance: float      # 0 = идентично, 2 = максимально далеко (cosine)
-    similarity: float    # 1 - distance/2  (0..1)
+    distance: float  # 0 = идентично, 2 = максимально далеко (cosine)
+    similarity: float  # 1 - distance/2  (0..1)
     metadata: dict[str, Any]
+
 
 @dataclass(frozen=True, slots=True)
 class RetrievalResult:
     chunks: list[RetrievedChunk]
-    has_answer: bool     # max(similarity) >= threshold
+    has_answer: bool  # max(similarity) >= threshold
     # .context -> str     объединённые чанки для промпта
     # .sources -> list[str]  уникальные источники
 ```
@@ -263,11 +267,11 @@ class RetrievalResult:
 @dataclass(frozen=True, slots=True)
 class AnswerResult:
     answer: str
-    has_context: bool     # ответ строился по контексту базы
+    has_context: bool  # ответ строился по контексту базы
     from_cache: bool
-    fallback: bool        # ответ не из базы
+    fallback: bool  # ответ не из базы
     sources: list[str]
-    answer_source: str    # kb | kb_weak | llm | operator | cache
+    answer_source: str  # kb | kb_weak | llm | operator | cache
 ```
 
 ### `FormattedAnswer` (`bot/formatter.py`)
@@ -275,7 +279,7 @@ class AnswerResult:
 ```python
 @dataclass(frozen=True, slots=True)
 class FormattedAnswer:
-    text: str                                  # HTML для Telegram
+    text: str  # HTML для Telegram
     keyboard: InlineKeyboardMarkup | None = None
     parse_mode: str = "HTML"
 ```
@@ -311,8 +315,9 @@ class FormattedAnswer:
 
 ```python
 from concierge_bot.app.config import get_settings
+
 settings = get_settings()
-settings.rag_top_k           # int
+settings.rag_top_k  # int
 settings.telegram_token.get_secret_value()  # str
 ```
 
@@ -372,11 +377,16 @@ class AnswerCache:
     async def invalidate_all(self) -> int: ...
     async def clear(self) -> int: ...
 
+
 class RateLimiter:
-    def __init__(self, redis_url: str, max_requests: int = 10, window_seconds: int = 60) -> None: ...
-    async def is_allowed(self, user_id: str) -> bool: ...   # fail-open: True при ошибке
-    async def check_global(self) -> bool: ...               # глобальный лимит (__global_rate_limit__)
-    def is_degraded(self) -> bool: ...                      # Redis недоступен
+    def __init__(
+        self, redis_url: str, max_requests: int = 10, window_seconds: int = 60
+    ) -> None: ...
+    async def is_allowed(self, user_id: str) -> bool: ...  # fail-open: True при ошибке
+    async def check_global(
+        self,
+    ) -> bool: ...  # глобальный лимит (__global_rate_limit__)
+    def is_degraded(self) -> bool: ...  # Redis недоступен
     async def reset(self, user_id: str) -> None: ...
 ```
 
@@ -403,17 +413,26 @@ class StatsService:
 ```python
 class Database:
     def __init__(self, database_url: str) -> None: ...
-    async def init_models(self) -> None: ...          # create_all (dev/тесты)
+    async def init_models(self) -> None: ...  # create_all (dev/тесты)
     async def dispose(self) -> None: ...
-    async def log_query(self, user_id, question, answer, *, fallback=False,
-                        from_cache=False, sources=None) -> None: ...
+    async def log_query(
+        self,
+        user_id,
+        question,
+        answer,
+        *,
+        fallback=False,
+        from_cache=False,
+        sources=None,
+    ) -> None: ...
     async def upsert_document(self, source, doc_type, chunks) -> None: ...
     async def list_documents(self) -> list[dict[str, Any]]: ...
-    async def clear_all(self) -> dict[str, int]: ...   # {"queries": N, "documents": M}
+    async def clear_all(self) -> dict[str, int]: ...  # {"queries": N, "documents": M}
     async def get_stats(self) -> dict[str, Any]: ...
-    async def ping(self) -> None: ...                  # SELECT 1 (для /readyz)
-    async def log_audit(self, admin_id: int, action: str,
-                        details: str = "", result: str = "ok") -> None: ...
+    async def ping(self) -> None: ...  # SELECT 1 (для /readyz)
+    async def log_audit(
+        self, admin_id: int, action: str, details: str = "", result: str = "ok"
+    ) -> None: ...
     async def purge_old_queries(self, days: int) -> int: ...  # удалено записей
 ```
 
@@ -426,9 +445,15 @@ class Database:
 class DocumentLoader(ABC):
     async def load(self, source: str) -> Document: ...
 
-class TextLoader(DocumentLoader): ...   # .txt/.md
-class PdfLoader(DocumentLoader): ...    # .pdf (pypdf, требуется cryptography для AES)
-class UrlLoader(DocumentLoader): ...    # http/https (httpx + BeautifulSoup)
+
+class TextLoader(DocumentLoader): ...  # .txt/.md
+
+
+class PdfLoader(DocumentLoader): ...  # .pdf (pypdf, требуется cryptography для AES)
+
+
+class UrlLoader(DocumentLoader): ...  # http/https (httpx + BeautifulSoup)
+
 
 def get_loader(source: str) -> DocumentLoader: ...
 ```
@@ -436,8 +461,9 @@ def get_loader(source: str) -> DocumentLoader: ...
 ### `rag.chunking` (`concierge_bot/rag/chunking.py`)
 
 ```python
-def chunk_document(document: Document, chunk_size: int = 500,
-                   chunk_overlap: int = 50) -> list[Chunk]: ...
+def chunk_document(
+    document: Document, chunk_size: int = 500, chunk_overlap: int = 50
+) -> list[Chunk]: ...
 ```
 
 ### `rag.embeddings` (`concierge_bot/rag/embeddings.py`)
@@ -448,21 +474,37 @@ class EmbeddingProvider(Protocol):
     @property
     def dimension(self) -> int: ...
 
+
+class LocalEmbeddingProvider:
+    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+    async def warmup(self) -> None: ...
+
+
 class GigaChatEmbeddingProvider:
     dimension: int = 1536
+
     async def embed(self, texts: list[str]) -> list[list[float]]: ...
     async def aclose(self) -> None: ...
+
+
+def create_embedding_provider(settings: Settings) -> EmbeddingProvider: ...
 ```
 
-Единственная реализация — `GigaChatEmbeddingProvider` (dim 1536, OAuth2 через
-`GigaChatAuth`, circuit breaker `gigachat-embeddings`).
+embeddings — локально (fastembed), GigaChat — только LLM. По умолчанию
+`LocalEmbeddingProvider` (модель из `EMBEDDING_MODEL`, dim из `EMBEDDING_DIM`);
+`GigaChatEmbeddingProvider` (dim 1536, OAuth2 через `GigaChatAuth`, circuit
+breaker `gigachat-embeddings`) доступен при `EMBEDDING_PROVIDER=gigachat`.
 
 ### `rag.retriever` (`concierge_bot/rag/retriever.py`)
 
 ```python
 class Retriever:
-    def __init__(self, vector_store: VectorStoreProtocol,
-                 top_k: int = 5, similarity_threshold: float = 0.7) -> None: ...
+    def __init__(
+        self,
+        vector_store: VectorStoreProtocol,
+        top_k: int = 5,
+        similarity_threshold: float = 0.7,
+    ) -> None: ...
     async def retrieve(self, query: str) -> RetrievalResult: ...
     def update_threshold(self, threshold: float) -> None: ...
 ```
@@ -471,9 +513,15 @@ class Retriever:
 
 ```python
 class IndexingService:
-    def __init__(self, vector_store: VectorStoreProtocol,
-                 chunk_size: int = 500, chunk_overlap: int = 50) -> None: ...
-    async def index_source(self, source: str, replace: bool = True) -> IndexingResult: ...
+    def __init__(
+        self,
+        vector_store: VectorStoreProtocol,
+        chunk_size: int = 500,
+        chunk_overlap: int = 50,
+    ) -> None: ...
+    async def index_source(
+        self, source: str, replace: bool = True
+    ) -> IndexingResult: ...
     async def reindex_source(self, source: str) -> IndexingResult: ...
 ```
 
@@ -481,14 +529,20 @@ class IndexingService:
 
 ```python
 class LlmClient(Protocol):
-    async def generate(self, prompt: str, context: str = "", *,
-                       system_prompt: str | None = None) -> str: ...
+    async def generate(
+        self, prompt: str, context: str = "", *, system_prompt: str | None = None
+    ) -> str: ...
     async def is_available(self) -> bool: ...
     async def aclose(self) -> None: ...
 
+
 class CircuitBreaker:
-    def __init__(self, failure_threshold: int = 3,
-                 recovery_timeout: float = 600.0, name: str = "llm") -> None: ...
+    def __init__(
+        self,
+        failure_threshold: int = 3,
+        recovery_timeout: float = 600.0,
+        name: str = "llm",
+    ) -> None: ...
     async def call(self, func, *args, **kwargs) -> Any: ...
     def reset(self) -> None: ...
 ```
@@ -503,9 +557,14 @@ def create_llm_client(settings: Settings) -> LlmClient: ...
 
 ```python
 class GigaChatAuth:
-    def __init__(self, credentials: str, scope: str = "GIGACHAT_API_PERS",
-                 auth_url: str = ..., timeout: float = 30.0,
-                 verify_ssl: bool = True) -> None: ...
+    def __init__(
+        self,
+        credentials: str,
+        scope: str = "GIGACHAT_API_PERS",
+        auth_url: str = ...,
+        timeout: float = 30.0,
+        verify_ssl: bool = True,
+    ) -> None: ...
     async def get_token(self, force_refresh: bool = False) -> str: ...
     def invalidate(self) -> None: ...
     async def aclose(self) -> None: ...
@@ -519,13 +578,21 @@ OAuth2 `client_credentials`: `POST` на `auth_url` с `Authorization: Basic
 
 ```python
 class GigaChatClient:
-    def __init__(self, credentials: str, scope: str = ..., auth_url: str = ...,
-                 api_url: str = ..., model: str = "GigaChat",
-                 verify_ssl: bool = True, timeout: float = 60.0,
-                 circuit_breaker_threshold: int = 3,
-                 circuit_breaker_recovery: float = 600.0) -> None: ...
-    async def generate(self, prompt: str, context: str = "", *,
-                       system_prompt: str | None = None) -> str: ...
+    def __init__(
+        self,
+        credentials: str,
+        scope: str = ...,
+        auth_url: str = ...,
+        api_url: str = ...,
+        model: str = "GigaChat",
+        verify_ssl: bool = True,
+        timeout: float = 60.0,
+        circuit_breaker_threshold: int = 3,
+        circuit_breaker_recovery: float = 600.0,
+    ) -> None: ...
+    async def generate(
+        self, prompt: str, context: str = "", *, system_prompt: str | None = None
+    ) -> str: ...
     async def is_available(self) -> bool: ...
     async def aclose(self) -> None: ...
 ```
@@ -538,9 +605,15 @@ circuit breaker `gigachat-llm`. Контекст оборачивается ма
 ### `bot.formatter` (`concierge_bot/bot/formatter.py`)
 
 ```python
-def format_answer(answer: str, sources: list[str] | None = None, *,
-                  has_context: bool = False, from_cache: bool = False,
-                  fallback: bool = False, answer_source: str = "kb") -> FormattedAnswer: ...
+def format_answer(
+    answer: str,
+    sources: list[str] | None = None,
+    *,
+    has_context: bool = False,
+    from_cache: bool = False,
+    fallback: bool = False,
+    answer_source: str = "kb",
+) -> FormattedAnswer: ...
 ```
 
 Конвертирует Markdown в HTML, ограничивает длину и формирует клавиатуру

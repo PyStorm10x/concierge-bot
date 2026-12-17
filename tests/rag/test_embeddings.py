@@ -9,8 +9,14 @@ import time
 import httpx
 import pytest
 
+from concierge_bot.app.config import Settings
 from concierge_bot.app.exceptions import CircuitOpenError, EmbeddingProviderError
-from concierge_bot.rag.embeddings import GigaChatEmbeddingProvider
+from concierge_bot.rag.embeddings import (
+    GigaChatEmbeddingProvider,
+    LocalEmbeddingProvider,
+    _apply_prefix,
+    create_embedding_provider,
+)
 
 CREDENTIALS = "Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ="
 AUTH_URL = "https://auth.test/api/v2/oauth"
@@ -154,3 +160,71 @@ class TestGigaChatEmbeddingProvider:
         state["fail"] = False
         await asyncio.sleep(0.1)
         assert await provider.embed(["четыре"]) == [[1.0]]
+
+
+class TestCreateEmbeddingProvider:
+    """Тесты фабрики провайдеров эмбеддингов."""
+
+    def test_default_is_local(self, env_values):
+        settings = Settings(_env_file=None, **env_values)
+        provider = create_embedding_provider(settings)
+        assert isinstance(provider, LocalEmbeddingProvider)
+        assert provider.dimension == 1024
+
+    def test_gigachat_option(self, env_values):
+        settings = Settings(
+            _env_file=None,
+            **{**env_values, "EMBEDDING_PROVIDER": "gigachat"},
+        )
+        provider = create_embedding_provider(settings)
+        assert isinstance(provider, GigaChatEmbeddingProvider)
+
+
+class TestLocalEmbeddingPrefixes:
+    """Префиксы асимметричной модели e5 (без загрузки модели)."""
+
+    def test_apply_prefix(self):
+        assert _apply_prefix(["a", "b"], "passage: ") == ["passage: a", "passage: b"]
+
+    @pytest.mark.asyncio
+    async def test_embed_adds_passage_prefix(self, monkeypatch):
+        provider = LocalEmbeddingProvider()
+        captured: list[str] = []
+
+        def fake_embed_sync(texts: list[str]) -> list[list[float]]:
+            captured.extend(texts)
+            return [[0.5] for _ in texts]
+
+        monkeypatch.setattr(provider, "_embed_sync", fake_embed_sync)
+        assert await provider.embed(["документ"]) == [[0.5]]
+        assert captured == ["passage: документ"]
+
+    @pytest.mark.asyncio
+    async def test_embed_query_adds_query_prefix(self, monkeypatch):
+        provider = LocalEmbeddingProvider()
+        captured: list[str] = []
+
+        def fake_embed_sync(texts: list[str]) -> list[list[float]]:
+            captured.extend(texts)
+            return [[0.5] for _ in texts]
+
+        monkeypatch.setattr(provider, "_embed_sync", fake_embed_sync)
+        assert await provider.embed_query("вопрос") == [0.5]
+        assert captured == ["query: вопрос"]
+
+    @pytest.mark.asyncio
+    async def test_gigachat_embed_query_no_prefix(self, monkeypatch):
+        provider = GigaChatEmbeddingProvider(
+            credentials=CREDENTIALS,
+            auth_url=AUTH_URL,
+            api_url=API_URL,
+        )
+        captured: list[list[str]] = []
+
+        async def fake_embed(texts: list[str]) -> list[list[float]]:
+            captured.append(texts)
+            return [[1.0] for _ in texts]
+
+        monkeypatch.setattr(provider, "embed", fake_embed)
+        assert await provider.embed_query("вопрос") == [1.0]
+        assert captured == [["вопрос"]]
