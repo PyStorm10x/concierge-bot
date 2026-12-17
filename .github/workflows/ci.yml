@@ -68,7 +68,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:latest
-            ${IMAGE:-} ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
+            ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
 
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1
